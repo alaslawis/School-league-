@@ -351,7 +351,7 @@ html .gfs-mini .gfs-table td:first-child,html .gfs-mini .gfs-table th{white-spac
     // Tuned to wind-tunnel and trajectory studies of modern balls (Goff & Carré; Hong & Asai; Bray & Kerwin):
     // drag crisis around 11-15 m/s, Cd ~0.17-0.18 above it and ~0.45 below, lift levelling off near 0.35 by S ~0.5.
     mass: 0.43, radius: 0.11, gravity: 9.81,
-    airDensity: 1.17,          // warm late-afternoon air (~30 C) on a Kuwaiti pitch
+    airDensity: 1.17,          // warm late-afternoon air (~30 C) on a hot pitch
     cdFast: 0.18, cdSlow: 0.45, dragCrisisLow: 11, dragCrisisHigh: 15,
     cdSpin: 0.10,              // extra drag per unit spin parameter (spinning balls drag a little more)
     clMax: 0.34, clRate: 0.25, // Cl = clMax * (1 - exp(-S / clRate))
@@ -8821,7 +8821,7 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
  * School League (code name Golden Foot) prototype: graphics module (graphics workstream)
  * Classic script, needs three.js r149 loaded first (window.THREE). Sets window.GFGraphics.
  *
- * Setting: a Kuwaiti school pitch in late-afternoon sun. Semi-realistic: real-time shadows,
+ * Setting: a Gulf-style school pitch in late-afternoon sun. Semi-realistic: real-time shadows,
  * ACES tone mapping, warm low sun, school building and palm trees behind the goal,
  * students watching along both touchlines.
  *
@@ -10056,7 +10056,7 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
   function venueForRound(r) { return r === 'national' || r === 'cfinal' || r === 'final' || r === 'event' ? 'stadium' : r === 'league' || r === 'trial' || r === 'college' ? 'college' : 'school'; }
   function boardTexture() {
     var c = document.createElement('canvas'); c.width = 2048; c.height = 64; var g = c.getContext('2d');
-    var bands = [['#0b2a4a', '#f2c230', 'SCHOOL LEAGUE'], ['#f2c230', '#0b2a4a', 'دوري المدارس'], ['#7a1020', '#ffffff', 'KUWAIT SCHOOLS'], ['#0b2a4a', '#ffffff', 'مدارس الكويت']];
+    var bands = [['#0b2a4a', '#f2c230', 'SCHOOL LEAGUE'], ['#f2c230', '#0b2a4a', 'دوري المدارس'], ['#7a1020', '#ffffff', 'SCHOOL CUP'], ['#0b2a4a', '#ffffff', 'كأس المدارس']];
     bands.forEach(function (b, i) {
       g.fillStyle = b[0]; g.fillRect(i * 512, 0, 512, 64);
       g.fillStyle = b[1]; g.font = '700 34px system-ui, Tahoma, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -10305,7 +10305,7 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
     scene.fog = new T.Fog(0xf0c590, 70, 260);
     camera = new T.PerspectiveCamera(42, 1, 0.1, 1000);
 
-    // late-afternoon Kuwait sun: low in the west, warm, long shadows across the pitch
+    // late-afternoon desert sun: low in the west, warm, long shadows across the pitch
     hemi = new T.HemisphereLight(0xb7cbe6, 0x6b5a3a, 0.22); scene.add(hemi);   // most sky light now comes from the env map
     sun = new T.DirectionalLight(0xffc98a, 2.3);
     sun.position.set(-38, 22, 14); sun.target.position.set(0, 0, 10);
@@ -11291,7 +11291,7 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
   };
   var TROPHY_TITLE = {
     class: 'بطل الفصل · Class champion', school: 'بطل المدرسة · School champion', governorate: 'بطل المحافظة · Governorate champion',
-    state: 'بطل الدوري · League champion', national: 'بطل الكويت · National champion', local: 'بطل التحدي · Challenge champion' };
+    state: 'بطل الدوري · League champion', national: 'بطل الدولة · National champion', local: 'بطل التحدي · Challenge champion' };
   var TROPHY_ALIAS = { trial: 'class', multiplayer: 'local', challenge: 'local', final: 'national', cfinal: 'national', event: 'national', country: 'national', league: 'state', college: 'state', government: 'governorate' };
   var trophy = { cache: {}, cur: null, level: '', confetti: null, sparkle: null, conf: null };
   function trophyLevel(l) { l = String(l || 'class').toLowerCase(); l = TROPHY_ALIAS[l] || l; return TROPHY_LEVELS[l] ? l : 'class'; }
@@ -11948,8 +11948,8 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
   "intro": [
    {
     "speaker": "coach",
-    "en": "Listen up, grade 10! The Kuwait Schools Free Kick Cup starts today, right here at {school}.",
-    "ar": "\u0627\u0646\u062a\u0628\u0647\u0648\u0627 \u064a\u0627 \u0637\u0644\u0627\u0628 \u0627\u0644\u0639\u0627\u0634\u0631! \u0628\u0637\u0648\u0644\u0629 \u0645\u062f\u0627\u0631\u0633 \u0627\u0644\u0643\u0648\u064a\u062a \u0644\u0644\u0631\u0643\u0644\u0627\u062a \u0627\u0644\u062d\u0631\u0629 \u062a\u0628\u062f\u0623 \u0627\u0644\u064a\u0648\u0645\u060c \u0647\u0646\u0627 \u0641\u064a {school}."
+    "en": "Listen up, grade 10! The National Schools Free Kick Cup starts today, right here at {school}.",
+    "ar": "\u0627\u0646\u062a\u0628\u0647\u0648\u0627 \u064a\u0627 \u0637\u0644\u0627\u0628 \u0627\u0644\u0639\u0627\u0634\u0631! \u0628\u0637\u0648\u0644\u0629 \u0645\u062f\u0627\u0631\u0633 \u0627\u0644\u062f\u0648\u0644\u0629 \u0644\u0644\u0631\u0643\u0644\u0627\u062a \u0627\u0644\u062d\u0631\u0629 \u062a\u0628\u062f\u0623 \u0627\u0644\u064a\u0648\u0645\u060c \u0647\u0646\u0627 \u0641\u064a {school}."
    },
    {
     "speaker": "coach",
@@ -12351,7 +12351,7 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
   "coinsPerStar": 50
  },
  "profile": {
-  "note": "Profile chosen at story start. Real Kuwaiti boys' secondary school names only, no logos or crests. Style ids match GFPlayerKick.STYLES (player thread); 'classic' is their fallback.",
+  "note": "Profile chosen at story start. Salah 2026-12-18: school, governorate and college names are INVENTED (no real institutions, no country named). Ids unchanged for saves. Style ids match GFPlayerKick.STYLES.",
   "title": {
    "en": "Create your player",
    "ar": "\u0623\u0646\u0634\u0626 \u0644\u0627\u0639\u0628\u0643"
@@ -12439,120 +12439,120 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
    {
     "id": "capital",
     "name": {
-     "en": "Capital",
-     "ar": "\u0627\u0644\u0639\u0627\u0635\u0645\u0629"
+     "en": "Blue Coast",
+     "ar": "\u0627\u0644\u0633\u0627\u062d\u0644 \u0627\u0644\u0623\u0632\u0631\u0642"
     },
     "schools": [
      {
       "id": "capital-ahmad-shehab-al-din",
       "name": {
-       "en": "Ahmad Shehab Al-Din",
-       "ar": "\u0623\u062d\u0645\u062f \u0634\u0647\u0627\u0628 \u0627\u0644\u062f\u064a\u0646"
+       "en": "Green Lighthouse",
+       "ar": "\u0627\u0644\u0645\u0646\u0627\u0631\u0629 \u0627\u0644\u062e\u0636\u0631\u0627\u0621"
       }
      },
      {
       "id": "capital-ahmad-al-bishr-al-roumi",
       "name": {
-       "en": "Ahmad Al-Bishr Al-Roumi",
-       "ar": "\u0623\u062d\u0645\u062f \u0627\u0644\u0628\u0634\u0631 \u0627\u0644\u0631\u0648\u0645\u064a"
+       "en": "Green Star",
+       "ar": "\u0627\u0644\u0646\u062c\u0645\u0629 \u0627\u0644\u062e\u0636\u0631\u0627\u0621"
       }
      },
      {
       "id": "capital-ahmad-al-adwani",
       "name": {
-       "en": "Ahmad Al-Adwani",
-       "ar": "\u0623\u062d\u0645\u062f \u0627\u0644\u0639\u062f\u0648\u0627\u0646\u064a"
+       "en": "White Horizon",
+       "ar": "\u0627\u0644\u0623\u0641\u0642 \u0627\u0644\u0623\u0628\u064a\u0636"
       }
      },
      {
       "id": "capital-jassim-mohammed-al-kharafi",
       "name": {
-       "en": "Jassim Mohammed Al-Kharafi",
-       "ar": "\u062c\u0627\u0633\u0645 \u0645\u062d\u0645\u062f \u0627\u0644\u062e\u0631\u0627\u0641\u064a"
+       "en": "Bright Palm",
+       "ar": "\u0627\u0644\u0646\u062e\u0644\u0629 \u0627\u0644\u0645\u0634\u0631\u0642\u0629"
       }
      },
      {
       "id": "capital-yaqoub-yousef-al-ghunaim",
       "name": {
-       "en": "Yaqoub Yousef Al-Ghunaim",
-       "ar": "\u064a\u0639\u0642\u0648\u0628 \u064a\u0648\u0633\u0641 \u0627\u0644\u063a\u0646\u064a\u0645"
+       "en": "Bright Lantern",
+       "ar": "\u0627\u0644\u0641\u0627\u0646\u0648\u0633 \u0627\u0644\u0645\u0634\u0631\u0642"
       }
      },
      {
       "id": "capital-jaber-al-mubarak",
       "name": {
-       "en": "Jaber Al-Mubarak",
-       "ar": "\u062c\u0627\u0628\u0631 \u0627\u0644\u0645\u0628\u0627\u0631\u0643"
+       "en": "Bright Sail",
+       "ar": "\u0627\u0644\u0634\u0631\u0627\u0639 \u0627\u0644\u0645\u0634\u0631\u0642"
       }
      },
      {
       "id": "capital-hamad-issa-al-rujaib",
       "name": {
-       "en": "Hamad Issa Al-Rujaib",
-       "ar": "\u062d\u0645\u062f \u0639\u064a\u0633\u0649 \u0627\u0644\u0631\u062c\u064a\u0628"
+       "en": "Golden Palm",
+       "ar": "\u0627\u0644\u0646\u062e\u0644\u0629 \u0627\u0644\u0630\u0647\u0628\u064a\u0629"
       }
      },
      {
       "id": "capital-abdullah-al-jaber",
       "name": {
-       "en": "Abdullah Al-Jaber",
-       "ar": "\u0639\u0628\u062f\u0627\u0644\u0644\u0647 \u0627\u0644\u062c\u0627\u0628\u0631"
+       "en": "White Palm",
+       "ar": "\u0627\u0644\u0646\u062e\u0644\u0629 \u0627\u0644\u0628\u064a\u0636\u0627\u0621"
       }
      },
      {
       "id": "capital-abdullah-al-otaibi",
       "name": {
-       "en": "Abdullah Al-Otaibi",
-       "ar": "\u0639\u0628\u062f\u0627\u0644\u0644\u0647 \u0627\u0644\u0639\u062a\u064a\u0628\u064a"
+       "en": "Bright Pearl",
+       "ar": "\u0627\u0644\u0644\u0624\u0644\u0624\u0629 \u0627\u0644\u0645\u0634\u0631\u0642\u0629"
       }
      },
      {
       "id": "capital-yousef-bin-issa",
       "name": {
-       "en": "Yousef Bin Issa",
-       "ar": "\u064a\u0648\u0633\u0641 \u0628\u0646 \u0639\u064a\u0633\u0649"
+       "en": "White Lantern",
+       "ar": "\u0627\u0644\u0641\u0627\u0646\u0648\u0633 \u0627\u0644\u0623\u0628\u064a\u0636"
       }
      },
      {
       "id": "capital-issa-al-hamad",
       "name": {
-       "en": "Issa Al-Hamad",
-       "ar": "\u0639\u064a\u0633\u0649 \u0627\u0644\u062d\u0645\u062f"
+       "en": "Blue Star",
+       "ar": "\u0627\u0644\u0646\u062c\u0645\u0629 \u0627\u0644\u0632\u0631\u0642\u0627\u0621"
       }
      },
      {
       "id": "capital-saad-bin-al-rabee",
       "name": {
-       "en": "Saad Bin Al-Rabee",
-       "ar": "\u0633\u0639\u062f \u0628\u0646 \u0627\u0644\u0631\u0628\u064a\u0639"
+       "en": "Golden Crescent",
+       "ar": "\u0627\u0644\u0647\u0644\u0627\u0644 \u0627\u0644\u0630\u0647\u0628\u064a"
       }
      },
      {
       "id": "capital-uqab-al-khatib",
       "name": {
-       "en": "Uqab Al-Khatib",
-       "ar": "\u0639\u0642\u0627\u0628 \u0627\u0644\u062e\u0637\u064a\u0628"
+       "en": "Green Horizon",
+       "ar": "\u0627\u0644\u0623\u0641\u0642 \u0627\u0644\u0623\u062e\u0636\u0631"
       }
      },
      {
       "id": "capital-sulaiman-abu-ghoush",
       "name": {
-       "en": "Sulaiman Abu Ghoush",
-       "ar": "\u0633\u0644\u064a\u0645\u0627\u0646 \u0623\u0628\u0648 \u063a\u0648\u0634"
+       "en": "Golden Gazelle",
+       "ar": "\u0627\u0644\u063a\u0632\u0627\u0644 \u0627\u0644\u0630\u0647\u0628\u064a"
       }
      },
      {
       "id": "capital-mohammed-mahmoud-najm",
       "name": {
-       "en": "Mohammed Mahmoud Najm",
-       "ar": "\u0645\u062d\u0645\u062f \u0645\u062d\u0645\u0648\u062f \u0646\u062c\u0645"
+       "en": "Silver Breeze",
+       "ar": "\u0627\u0644\u0646\u0633\u0645\u0629 \u0627\u0644\u0641\u0636\u064a\u0629"
       }
      },
      {
       "id": "capital-al-asmaee",
       "name": {
-       "en": "Al-Asmaee",
-       "ar": "\u0627\u0644\u0623\u0635\u0645\u0639\u064a"
+       "en": "Green Pearl",
+       "ar": "\u0627\u0644\u0644\u0624\u0644\u0624\u0629 \u0627\u0644\u062e\u0636\u0631\u0627\u0621"
       }
      }
     ]
@@ -12560,78 +12560,78 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
    {
     "id": "hawalli",
     "name": {
-     "en": "Hawalli",
-     "ar": "\u062d\u0648\u0644\u064a"
+     "en": "Golden Hills",
+     "ar": "\u0627\u0644\u062a\u0644\u0627\u0644 \u0627\u0644\u0630\u0647\u0628\u064a\u0629"
     },
     "schools": [
      {
       "id": "hawalli-palestine",
       "name": {
-       "en": "Palestine",
-       "ar": "\u0641\u0644\u0633\u0637\u064a\u0646"
+       "en": "Green Dune",
+       "ar": "\u0627\u0644\u0643\u062b\u064a\u0628 \u0627\u0644\u0623\u062e\u0636\u0631"
       }
      },
      {
       "id": "hawalli-abdullah-al-asousi",
       "name": {
-       "en": "Abdullah Al-Asousi",
-       "ar": "\u0639\u0628\u062f\u0627\u0644\u0644\u0647 \u0627\u0644\u0639\u0633\u0639\u0648\u0633\u064a"
+       "en": "Bright Falcon",
+       "ar": "\u0627\u0644\u0635\u0642\u0631 \u0627\u0644\u0645\u0634\u0631\u0642"
       }
      },
      {
       "id": "hawalli-ahmad-al-rubei",
       "name": {
-       "en": "Ahmad Al-Rubei",
-       "ar": "\u0623\u062d\u0645\u062f \u0627\u0644\u0631\u0628\u0639\u064a"
+       "en": "Silver Lantern",
+       "ar": "\u0627\u0644\u0641\u0627\u0646\u0648\u0633 \u0627\u0644\u0641\u0636\u064a"
       }
      },
      {
       "id": "hawalli-nasser-al-saeed",
       "name": {
-       "en": "Nasser Al-Saeed",
-       "ar": "\u0646\u0627\u0635\u0631 \u0627\u0644\u0633\u0639\u064a\u062f"
+       "en": "Green Oasis",
+       "ar": "\u0627\u0644\u0648\u0627\u062d\u0629 \u0627\u0644\u062e\u0636\u0631\u0627\u0621"
       }
      },
      {
       "id": "hawalli-jaber-al-ahmad-al-sabah",
       "name": {
-       "en": "Jaber Al-Ahmad Al-Sabah",
-       "ar": "\u062c\u0627\u0628\u0631 \u0627\u0644\u0623\u062d\u0645\u062f \u0627\u0644\u0635\u0628\u0627\u062d"
+       "en": "White Oasis",
+       "ar": "\u0627\u0644\u0648\u0627\u062d\u0629 \u0627\u0644\u0628\u064a\u0636\u0627\u0621"
       }
      },
      {
       "id": "hawalli-abdullah-al-rujaib",
       "name": {
-       "en": "Abdullah Al-Rujaib",
-       "ar": "\u0639\u0628\u062f\u0627\u0644\u0644\u0647 \u0627\u0644\u0631\u062c\u064a\u0628"
+       "en": "Blue Lighthouse",
+       "ar": "\u0627\u0644\u0645\u0646\u0627\u0631\u0629 \u0627\u0644\u0632\u0631\u0642\u0627\u0621"
       }
      },
      {
       "id": "hawalli-salah-al-din",
       "name": {
-       "en": "Salah Al-Din",
-       "ar": "\u0635\u0644\u0627\u062d \u0627\u0644\u062f\u064a\u0646"
+       "en": "Golden Lantern",
+       "ar": "\u0627\u0644\u0641\u0627\u0646\u0648\u0633 \u0627\u0644\u0630\u0647\u0628\u064a"
       }
      },
      {
       "id": "hawalli-fahad-al-salem",
       "name": {
-       "en": "Fahad Al-Salem",
-       "ar": "\u0641\u0647\u062f \u0627\u0644\u0633\u0627\u0644\u0645"
+       "en": "Golden Falcon",
+       "ar": "\u0627\u0644\u0635\u0642\u0631 \u0627\u0644\u0630\u0647\u0628\u064a"
       }
      },
      {
       "id": "hawalli-fahad-al-duwairi",
       "name": {
-       "en": "Fahad Al-Duwairi",
-       "ar": "\u0641\u0647\u062f \u0627\u0644\u062f\u0648\u064a\u0631\u064a"
+       "en": "Golden Dune",
+       "ar": "\u0627\u0644\u0643\u062b\u064a\u0628 \u0627\u0644\u0630\u0647\u0628\u064a"
       }
      },
      {
       "id": "hawalli-saleh-shehab",
       "name": {
-       "en": "Saleh Shehab",
-       "ar": "\u0635\u0627\u0644\u062d \u0634\u0647\u0627\u0628"
+       "en": "Golden Breeze",
+       "ar": "\u0627\u0644\u0646\u0633\u0645\u0629 \u0627\u0644\u0630\u0647\u0628\u064a\u0629"
       }
      }
     ]
@@ -12639,92 +12639,92 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
    {
     "id": "farwaniya",
     "name": {
-     "en": "Farwaniya",
-     "ar": "\u0627\u0644\u0641\u0631\u0648\u0627\u0646\u064a\u0629"
+     "en": "Green Oasis",
+     "ar": "\u0627\u0644\u0648\u0627\u062d\u0629 \u0627\u0644\u062e\u0636\u0631\u0627\u0621"
     },
     "schools": [
      {
       "id": "farwaniya-anas-bin-malik",
       "name": {
-       "en": "Anas Bin Malik",
-       "ar": "\u0623\u0646\u0633 \u0628\u0646 \u0645\u0627\u0644\u0643"
+       "en": "Bright Horizon",
+       "ar": "\u0627\u0644\u0623\u0641\u0642 \u0627\u0644\u0645\u0634\u0631\u0642"
       }
      },
      {
       "id": "farwaniya-murshed-saad-al-bathali",
       "name": {
-       "en": "Murshed Saad Al-Bathali",
-       "ar": "\u0645\u0631\u0634\u062f \u0633\u0639\u062f \u0627\u0644\u0628\u0630\u0627\u0644"
+       "en": "Blue Pearl",
+       "ar": "\u0627\u0644\u0644\u0624\u0644\u0624\u0629 \u0627\u0644\u0632\u0631\u0642\u0627\u0621"
       }
      },
      {
       "id": "farwaniya-abdullatif-al-ghanim",
       "name": {
-       "en": "Abdullatif Al-Ghanim",
-       "ar": "\u0639\u0628\u062f\u0627\u0644\u0644\u0637\u064a\u0641 \u0627\u0644\u063a\u0627\u0646\u0645"
+       "en": "White Star",
+       "ar": "\u0627\u0644\u0646\u062c\u0645\u0629 \u0627\u0644\u0628\u064a\u0636\u0627\u0621"
       }
      },
      {
       "id": "farwaniya-al-sabah",
       "name": {
-       "en": "Al-Sabah",
-       "ar": "\u0627\u0644\u0635\u0628\u0627\u062d"
+       "en": "Golden Lighthouse",
+       "ar": "\u0627\u0644\u0645\u0646\u0627\u0631\u0629 \u0627\u0644\u0630\u0647\u0628\u064a\u0629"
       }
      },
      {
       "id": "farwaniya-salman-al-farisi",
       "name": {
-       "en": "Salman Al-Farisi",
-       "ar": "\u0633\u0644\u0645\u0627\u0646 \u0627\u0644\u0641\u0627\u0631\u0633\u064a"
+       "en": "Silver Lighthouse",
+       "ar": "\u0627\u0644\u0645\u0646\u0627\u0631\u0629 \u0627\u0644\u0641\u0636\u064a\u0629"
       }
      },
      {
       "id": "farwaniya-jleeb-al-shuyoukh",
       "name": {
-       "en": "Jleeb Al-Shuyoukh",
-       "ar": "\u062c\u0644\u064a\u0628 \u0627\u0644\u0634\u064a\u0648\u062e"
+       "en": "White Lighthouse",
+       "ar": "\u0627\u0644\u0645\u0646\u0627\u0631\u0629 \u0627\u0644\u0628\u064a\u0636\u0627\u0621"
       }
      },
      {
       "id": "farwaniya-al-shujaa-bin-al-aslam",
       "name": {
-       "en": "Al-Shujaa Bin Al-Aslam",
-       "ar": "\u0627\u0644\u0634\u062c\u0627\u0639 \u0628\u0646 \u0627\u0644\u0623\u0633\u0644\u0645"
+       "en": "Silver Palm",
+       "ar": "\u0627\u0644\u0646\u062e\u0644\u0629 \u0627\u0644\u0641\u0636\u064a\u0629"
       }
      },
      {
       "id": "farwaniya-hamoud-al-jaber",
       "name": {
-       "en": "Hamoud Al-Jaber",
-       "ar": "\u062d\u0645\u0648\u062f \u0627\u0644\u062c\u0627\u0628\u0631"
+       "en": "Silver Gazelle",
+       "ar": "\u0627\u0644\u063a\u0632\u0627\u0644 \u0627\u0644\u0641\u0636\u064a"
       }
      },
      {
       "id": "farwaniya-labeed-bin-rabeea",
       "name": {
-       "en": "Labeed Bin Rabeea",
-       "ar": "\u0644\u0628\u064a\u062f \u0628\u0646 \u0631\u0628\u064a\u0639\u0629"
+       "en": "Blue Sail",
+       "ar": "\u0627\u0644\u0634\u0631\u0627\u0639 \u0627\u0644\u0623\u0632\u0631\u0642"
       }
      },
      {
       "id": "farwaniya-al-rai-al-numairi",
       "name": {
-       "en": "Al-Rai Al-Numairi",
-       "ar": "\u0627\u0644\u0631\u0627\u0639\u064a \u0627\u0644\u0646\u0645\u064a\u0631\u064a"
+       "en": "Green Crescent",
+       "ar": "\u0627\u0644\u0647\u0644\u0627\u0644 \u0627\u0644\u0623\u062e\u0636\u0631"
       }
      },
      {
       "id": "farwaniya-al-mubarakiya",
       "name": {
-       "en": "Al-Mubarakiya",
-       "ar": "\u0627\u0644\u0645\u0628\u0627\u0631\u0643\u064a\u0629"
+       "en": "Green Falcon",
+       "ar": "\u0627\u0644\u0635\u0642\u0631 \u0627\u0644\u0623\u062e\u0636\u0631"
       }
      },
      {
       "id": "farwaniya-al-jahiz",
       "name": {
-       "en": "Al-Jahiz",
-       "ar": "\u0627\u0644\u062c\u0627\u062d\u0638"
+       "en": "Golden Star",
+       "ar": "\u0627\u0644\u0646\u062c\u0645\u0629 \u0627\u0644\u0630\u0647\u0628\u064a\u0629"
       }
      }
     ]
@@ -12732,113 +12732,113 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
    {
     "id": "ahmadi",
     "name": {
-     "en": "Ahmadi",
-     "ar": "\u0627\u0644\u0623\u062d\u0645\u062f\u064a"
+     "en": "Red Sands",
+     "ar": "\u0627\u0644\u0631\u0645\u0627\u0644 \u0627\u0644\u062d\u0645\u0631\u0627\u0621"
     },
     "schools": [
      {
       "id": "ahmadi-saeed-bin-amer",
       "name": {
-       "en": "Saeed Bin Amer",
-       "ar": "\u0633\u0639\u064a\u062f \u0628\u0646 \u0639\u0627\u0645\u0631"
+       "en": "Golden Pearl",
+       "ar": "\u0627\u0644\u0644\u0624\u0644\u0624\u0629 \u0627\u0644\u0630\u0647\u0628\u064a\u0629"
       }
      },
      {
       "id": "ahmadi-abdullah-al-ahmad",
       "name": {
-       "en": "Abdullah Al-Ahmad",
-       "ar": "\u0639\u0628\u062f\u0627\u0644\u0644\u0647 \u0627\u0644\u0623\u062d\u0645\u062f"
+       "en": "Blue Lantern",
+       "ar": "\u0627\u0644\u0641\u0627\u0646\u0648\u0633 \u0627\u0644\u0623\u0632\u0631\u0642"
       }
      },
      {
       "id": "ahmadi-al-qurtubi",
       "name": {
-       "en": "Al-Qurtubi",
-       "ar": "\u0627\u0644\u0642\u0631\u0637\u0628\u064a"
+       "en": "White Wave",
+       "ar": "\u0627\u0644\u0645\u0648\u062c\u0629 \u0627\u0644\u0628\u064a\u0636\u0627\u0621"
       }
      },
      {
       "id": "ahmadi-balat-al-shuhada",
       "name": {
-       "en": "Balat Al-Shuhada",
-       "ar": "\u0628\u0644\u0627\u0637 \u0627\u0644\u0634\u0647\u062f\u0627\u0621"
+       "en": "Bright Dune",
+       "ar": "\u0627\u0644\u0643\u062b\u064a\u0628 \u0627\u0644\u0645\u0634\u0631\u0642"
       }
      },
      {
       "id": "ahmadi-haroun-al-rasheed",
       "name": {
-       "en": "Haroun Al-Rasheed",
-       "ar": "\u0647\u0627\u0631\u0648\u0646 \u0627\u0644\u0631\u0634\u064a\u062f"
+       "en": "Green Lantern",
+       "ar": "\u0627\u0644\u0641\u0627\u0646\u0648\u0633 \u0627\u0644\u0623\u062e\u0636\u0631"
       }
      },
      {
       "id": "ahmadi-hisham-bin-al-aas",
       "name": {
-       "en": "Hisham Bin Al-Aas",
-       "ar": "\u0647\u0634\u0627\u0645 \u0628\u0646 \u0627\u0644\u0639\u0627\u0635"
+       "en": "Bright Crescent",
+       "ar": "\u0627\u0644\u0647\u0644\u0627\u0644 \u0627\u0644\u0645\u0634\u0631\u0642"
       }
      },
      {
       "id": "ahmadi-al-kandari",
       "name": {
-       "en": "Al-Kandari",
-       "ar": "\u0627\u0644\u0643\u0646\u062f\u0631\u064a"
+       "en": "Golden Sail",
+       "ar": "\u0627\u0644\u0634\u0631\u0627\u0639 \u0627\u0644\u0630\u0647\u0628\u064a"
       }
      },
      {
       "id": "ahmadi-omar-bin-al-khattab",
       "name": {
-       "en": "Omar Bin Al-Khattab",
-       "ar": "\u0639\u0645\u0631 \u0628\u0646 \u0627\u0644\u062e\u0637\u0627\u0628"
+       "en": "White Gazelle",
+       "ar": "\u0627\u0644\u063a\u0632\u0627\u0644 \u0627\u0644\u0623\u0628\u064a\u0636"
       }
      },
      {
       "id": "ahmadi-al-sabahiya",
       "name": {
-       "en": "Al-Sabahiya",
-       "ar": "\u0627\u0644\u0635\u0628\u0627\u062d\u064a\u0629"
+       "en": "Silver Wave",
+       "ar": "\u0627\u0644\u0645\u0648\u062c\u0629 \u0627\u0644\u0641\u0636\u064a\u0629"
       }
      },
      {
       "id": "ahmadi-salem-al-mubarak",
       "name": {
-       "en": "Salem Al-Mubarak",
-       "ar": "\u0633\u0627\u0644\u0645 \u0627\u0644\u0645\u0628\u0627\u0631\u0643"
+       "en": "Green Palm",
+       "ar": "\u0627\u0644\u0646\u062e\u0644\u0629 \u0627\u0644\u062e\u0636\u0631\u0627\u0621"
       }
      },
      {
       "id": "ahmadi-issa-al-houli",
       "name": {
-       "en": "Issa Al-Houli",
-       "ar": "\u0639\u064a\u0633\u0649 \u0627\u0644\u0647\u0648\u0644\u064a"
+       "en": "White Crescent",
+       "ar": "\u0627\u0644\u0647\u0644\u0627\u0644 \u0627\u0644\u0623\u0628\u064a\u0636"
       }
      },
      {
       "id": "ahmadi-mohammed-al-nashmi",
       "name": {
-       "en": "Mohammed Al-Nashmi",
-       "ar": "\u0645\u062d\u0645\u062f \u0627\u0644\u0646\u0634\u0645\u064a"
+       "en": "Green Breeze",
+       "ar": "\u0627\u0644\u0646\u0633\u0645\u0629 \u0627\u0644\u062e\u0636\u0631\u0627\u0621"
       }
      },
      {
       "id": "ahmadi-talha-bin-obaid",
       "name": {
-       "en": "Talha Bin Obaid",
-       "ar": "\u0637\u0644\u062d\u0629 \u0628\u0646 \u0639\u0628\u064a\u062f"
+       "en": "Blue Palm",
+       "ar": "\u0627\u0644\u0646\u062e\u0644\u0629 \u0627\u0644\u0632\u0631\u0642\u0627\u0621"
       }
      },
      {
       "id": "ahmadi-ayoub-al-ayoub",
       "name": {
-       "en": "Ayoub Al-Ayoub",
-       "ar": "\u0623\u064a\u0648\u0628 \u0627\u0644\u0623\u064a\u0648\u0628"
+       "en": "Silver Pearl",
+       "ar": "\u0627\u0644\u0644\u0624\u0644\u0624\u0629 \u0627\u0644\u0641\u0636\u064a\u0629"
       }
      },
      {
       "id": "ahmadi-abdullah-bin-abbas",
       "name": {
-       "en": "Abdullah Bin Abbas",
-       "ar": "\u0639\u0628\u062f\u0627\u0644\u0644\u0647 \u0628\u0646 \u0639\u0628\u0627\u0633"
+       "en": "Blue Dune",
+       "ar": "\u0627\u0644\u0643\u062b\u064a\u0628 \u0627\u0644\u0623\u0632\u0631\u0642"
       }
      }
     ]
@@ -12846,64 +12846,64 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
    {
     "id": "jahra",
     "name": {
-     "en": "Jahra",
-     "ar": "\u0627\u0644\u062c\u0647\u0631\u0627\u0621"
+     "en": "White Rock",
+     "ar": "\u0627\u0644\u0635\u062e\u0631\u0629 \u0627\u0644\u0628\u064a\u0636\u0627\u0621"
     },
     "schools": [
      {
       "id": "jahra-yousef-al-athbi-al-sabah",
       "name": {
-       "en": "Yousef Al-Athbi Al-Sabah",
-       "ar": "\u064a\u0648\u0633\u0641 \u0627\u0644\u0639\u0630\u0628\u064a \u0627\u0644\u0635\u0628\u0627\u062d"
+       "en": "Silver Horizon",
+       "ar": "\u0627\u0644\u0623\u0641\u0642 \u0627\u0644\u0641\u0636\u064a"
       }
      },
      {
       "id": "jahra-khalid-bin-saeed",
       "name": {
-       "en": "Khalid Bin Saeed",
-       "ar": "\u062e\u0627\u0644\u062f \u0628\u0646 \u0633\u0639\u064a\u062f"
+       "en": "Green Sail",
+       "ar": "\u0627\u0644\u0634\u0631\u0627\u0639 \u0627\u0644\u0623\u062e\u0636\u0631"
       }
      },
      {
       "id": "jahra-sabah-al-nasser",
       "name": {
-       "en": "Sabah Al-Nasser",
-       "ar": "\u0635\u0628\u0627\u062d \u0627\u0644\u0646\u0627\u0635\u0631"
+       "en": "Golden Oasis",
+       "ar": "\u0627\u0644\u0648\u0627\u062d\u0629 \u0627\u0644\u0630\u0647\u0628\u064a\u0629"
       }
      },
      {
       "id": "jahra-al-waha",
       "name": {
-       "en": "Al-Waha",
-       "ar": "\u0627\u0644\u0648\u0627\u062d\u0629"
+       "en": "Bright Star",
+       "ar": "\u0627\u0644\u0646\u062c\u0645\u0629 \u0627\u0644\u0645\u0634\u0631\u0642\u0629"
       }
      },
      {
       "id": "jahra-urwa-bin-al-zubair",
       "name": {
-       "en": "Urwa Bin Al-Zubair",
-       "ar": "\u0639\u0631\u0648\u0629 \u0628\u0646 \u0627\u0644\u0632\u0628\u064a\u0631"
+       "en": "Golden Wave",
+       "ar": "\u0627\u0644\u0645\u0648\u062c\u0629 \u0627\u0644\u0630\u0647\u0628\u064a\u0629"
       }
      },
      {
       "id": "jahra-mohammed-abdullah-al-muhaini",
       "name": {
-       "en": "Mohammed Abdullah Al-Muhaini",
-       "ar": "\u0645\u062d\u0645\u062f \u0639\u0628\u062f\u0627\u0644\u0644\u0647 \u0627\u0644\u0645\u0647\u064a\u0646\u064a"
+       "en": "Green Wave",
+       "ar": "\u0627\u0644\u0645\u0648\u062c\u0629 \u0627\u0644\u062e\u0636\u0631\u0627\u0621"
       }
      },
      {
       "id": "jahra-thabit-bin-qais",
       "name": {
-       "en": "Thabit Bin Qais",
-       "ar": "\u062b\u0627\u0628\u062a \u0628\u0646 \u0642\u064a\u0633"
+       "en": "Blue Oasis",
+       "ar": "\u0627\u0644\u0648\u0627\u062d\u0629 \u0627\u0644\u0632\u0631\u0642\u0627\u0621"
       }
      },
      {
       "id": "jahra-sheikh-saad-al-abdullah",
       "name": {
-       "en": "Sheikh Saad Al-Abdullah",
-       "ar": "\u0627\u0644\u0634\u064a\u062e \u0633\u0639\u062f \u0627\u0644\u0639\u0628\u062f\u0627\u0644\u0644\u0647"
+       "en": "Blue Gazelle",
+       "ar": "\u0627\u0644\u063a\u0632\u0627\u0644 \u0627\u0644\u0623\u0632\u0631\u0642"
       }
      }
     ]
@@ -12911,57 +12911,57 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
    {
     "id": "mubarak",
     "name": {
-     "en": "Mubarak Al-Kabeer",
-     "ar": "\u0645\u0628\u0627\u0631\u0643 \u0627\u0644\u0643\u0628\u064a\u0631"
+     "en": "East Wind",
+     "ar": "\u0627\u0644\u0631\u064a\u062d \u0627\u0644\u0634\u0631\u0642\u064a\u0629"
     },
     "schools": [
      {
       "id": "mubarak-imam-malik",
       "name": {
-       "en": "Imam Malik",
-       "ar": "\u0627\u0644\u0625\u0645\u0627\u0645 \u0645\u0627\u0644\u0643"
+       "en": "Silver Crescent",
+       "ar": "\u0627\u0644\u0647\u0644\u0627\u0644 \u0627\u0644\u0641\u0636\u064a"
       }
      },
      {
       "id": "mubarak-jaber-al-ali",
       "name": {
-       "en": "Jaber Al-Ali",
-       "ar": "\u062c\u0627\u0628\u0631 \u0627\u0644\u0639\u0644\u064a"
+       "en": "Bright Wave",
+       "ar": "\u0627\u0644\u0645\u0648\u062c\u0629 \u0627\u0644\u0645\u0634\u0631\u0642\u0629"
       }
      },
      {
       "id": "mubarak-khalid-saud-al-zaid",
       "name": {
-       "en": "Khalid Saud Al-Zaid",
-       "ar": "\u062e\u0627\u0644\u062f \u0633\u0639\u0648\u062f \u0627\u0644\u0632\u064a\u062f"
+       "en": "White Dune",
+       "ar": "\u0627\u0644\u0643\u062b\u064a\u0628 \u0627\u0644\u0623\u0628\u064a\u0636"
       }
      },
      {
       "id": "mubarak-duaij-al-salman",
       "name": {
-       "en": "Duaij Al-Salman",
-       "ar": "\u062f\u0639\u064a\u062c \u0627\u0644\u0633\u0644\u0645\u0627\u0646"
+       "en": "Blue Horizon",
+       "ar": "\u0627\u0644\u0623\u0641\u0642 \u0627\u0644\u0623\u0632\u0631\u0642"
       }
      },
      {
       "id": "mubarak-sulaiman-al-adasani",
       "name": {
-       "en": "Sulaiman Al-Adasani",
-       "ar": "\u0633\u0644\u064a\u0645\u0627\u0646 \u0627\u0644\u0639\u062f\u0633\u0627\u0646\u064a"
+       "en": "Bright Oasis",
+       "ar": "\u0627\u0644\u0648\u0627\u062d\u0629 \u0627\u0644\u0645\u0634\u0631\u0642\u0629"
       }
      },
      {
       "id": "mubarak-sabah-al-salem",
       "name": {
-       "en": "Sabah Al-Salem",
-       "ar": "\u0635\u0628\u0627\u062d \u0627\u0644\u0633\u0627\u0644\u0645"
+       "en": "White Pearl",
+       "ar": "\u0627\u0644\u0644\u0624\u0644\u0624\u0629 \u0627\u0644\u0628\u064a\u0636\u0627\u0621"
       }
      },
      {
       "id": "mubarak-abdullah-al-mubarak",
       "name": {
-       "en": "Abdullah Al-Mubarak",
-       "ar": "\u0639\u0628\u062f\u0627\u0644\u0644\u0647 \u0627\u0644\u0645\u0628\u0627\u0631\u0643"
+       "en": "Blue Falcon",
+       "ar": "\u0627\u0644\u0635\u0642\u0631 \u0627\u0644\u0623\u0632\u0631\u0642"
       }
      }
     ]
@@ -13365,8 +13365,8 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
    "intro": [
     {
      "speaker": "narrator",
-     "en": "One week before the Kuwait Schools Free Kick Cup.",
-     "ar": "\u0642\u0628\u0644 \u0628\u0637\u0648\u0644\u0629 \u0645\u062f\u0627\u0631\u0633 \u0627\u0644\u0643\u0648\u064a\u062a \u0644\u0644\u0631\u0643\u0644\u0627\u062a \u0627\u0644\u062d\u0631\u0629 \u0628\u0623\u0633\u0628\u0648\u0639."
+     "en": "One week before the National Schools Free Kick Cup.",
+     "ar": "\u0642\u0628\u0644 \u0628\u0637\u0648\u0644\u0629 \u0645\u062f\u0627\u0631\u0633 \u0627\u0644\u062f\u0648\u0644\u0629 \u0644\u0644\u0631\u0643\u0644\u0627\u062a \u0627\u0644\u062d\u0631\u0629 \u0628\u0623\u0633\u0628\u0648\u0639."
     },
     {
      "speaker": "coach",
@@ -14210,8 +14210,8 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
      {
       "id": "kuwaitBlue",
       "name": {
-       "en": "Kuwait Blue",
-       "ar": "\u0627\u0644\u0623\u0632\u0631\u0642 \u0627\u0644\u0643\u0648\u064a\u062a\u064a"
+       "en": "Royal Blue",
+       "ar": "\u0627\u0644\u0623\u0632\u0631\u0642 \u0627\u0644\u0645\u0644\u0643\u064a"
       },
       "price": 300,
       "unlock": 0,
@@ -14708,11 +14708,11 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
     "id": "national",
     "label": {
      "en": "National round",
-     "ar": "\u0627\u0644\u062f\u0648\u0631 \u0627\u0644\u0646\u0647\u0627\u0626\u064a \u0639\u0644\u0649 \u0645\u0633\u062a\u0648\u0649 \u0627\u0644\u0643\u0648\u064a\u062a"
+     "ar": "\u0627\u0644\u062f\u0648\u0631 \u0627\u0644\u0646\u0647\u0627\u0626\u064a \u0639\u0644\u0649 \u0645\u0633\u062a\u0648\u0649 \u0627\u0644\u062f\u0648\u0644\u0629"
     },
     "venue": {
-     "en": "National stadium, Kuwait City",
-     "ar": "\u0627\u0644\u0627\u0633\u062a\u0627\u062f \u0627\u0644\u0648\u0637\u0646\u064a\u060c \u0645\u062f\u064a\u0646\u0629 \u0627\u0644\u0643\u0648\u064a\u062a"
+     "en": "National stadium, the capital",
+     "ar": "\u0627\u0644\u0627\u0633\u062a\u0627\u062f \u0627\u0644\u0648\u0637\u0646\u064a\u060c \u0627\u0644\u0639\u0627\u0635\u0645\u0629"
     },
     "kicksPerPlayer": 5,
     "qualifyTopN": 3,
@@ -15189,8 +15189,8 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
      "3": [
       {
        "speaker": "coach",
-       "en": "Third. Just enough. Next stop, the whole of Kuwait.",
-       "ar": "\u0627\u0644\u062b\u0627\u0644\u062b. \u0639\u0644\u0649 \u0627\u0644\u062d\u0627\u0641\u0629. \u0627\u0644\u0645\u062d\u0637\u0629 \u0627\u0644\u062c\u0627\u064a\u0629\u060c \u0627\u0644\u0643\u0648\u064a\u062a \u0643\u0644\u0647\u0627."
+       "en": "Third. Just enough. Next stop, the whole country.",
+       "ar": "\u0627\u0644\u062b\u0627\u0644\u062b. \u0639\u0644\u0649 \u0627\u0644\u062d\u0627\u0641\u0629. \u0627\u0644\u0645\u062d\u0637\u0629 \u0627\u0644\u062c\u0627\u064a\u0629\u060c \u0627\u0644\u062f\u0648\u0644\u0629 \u0643\u0644\u0647\u0627."
       },
       {
        "speaker": "bader",
@@ -15217,13 +15217,13 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
      "10": [
       {
        "speaker": "narrator",
-       "en": "The national round. The national stadium in Kuwait City, cameras everywhere.",
-       "ar": "\u0627\u0644\u062f\u0648\u0631 \u0627\u0644\u0646\u0647\u0627\u0626\u064a. \u0627\u0644\u0627\u0633\u062a\u0627\u062f \u0627\u0644\u0648\u0637\u0646\u064a \u0641\u064a \u0645\u062f\u064a\u0646\u0629 \u0627\u0644\u0643\u0648\u064a\u062a\u060c \u0648\u0627\u0644\u0643\u0627\u0645\u064a\u0631\u0627\u062a \u0641\u064a \u0643\u0644 \u0645\u0643\u0627\u0646."
+       "en": "The national round. The national stadium in the capital, cameras everywhere.",
+       "ar": "\u0627\u0644\u062f\u0648\u0631 \u0627\u0644\u0646\u0647\u0627\u0626\u064a. \u0627\u0644\u0627\u0633\u062a\u0627\u062f \u0627\u0644\u0648\u0637\u0646\u064a \u0641\u064a \u0627\u0644\u0639\u0627\u0635\u0645\u0629\u060c \u0648\u0627\u0644\u0643\u0627\u0645\u064a\u0631\u0627\u062a \u0641\u064a \u0643\u0644 \u0645\u0643\u0627\u0646."
       },
       {
        "speaker": "presenter",
-       "en": "Eighteen players, the best three from all six governorates. Only one will be champion of Kuwait.",
-       "ar": "\u0661\u0668 \u0644\u0627\u0639\u0628\u060c \u0623\u0641\u0636\u0644 \u062b\u0644\u0627\u062b\u0629 \u0645\u0646 \u0627\u0644\u0645\u062d\u0627\u0641\u0638\u0627\u062a \u0627\u0644\u0633\u062a. \u0648\u0627\u062d\u062f \u0628\u0633 \u0628\u064a\u0635\u064a\u0631 \u0628\u0637\u0644 \u0627\u0644\u0643\u0648\u064a\u062a."
+       "en": "Eighteen players, the best three from all six governorates. Only one will be national champion.",
+       "ar": "\u0661\u0668 \u0644\u0627\u0639\u0628\u060c \u0623\u0641\u0636\u0644 \u062b\u0644\u0627\u062b\u0629 \u0645\u0646 \u0627\u0644\u0645\u062d\u0627\u0641\u0638\u0627\u062a \u0627\u0644\u0633\u062a. \u0648\u0627\u062d\u062f \u0628\u0633 \u0628\u064a\u0635\u064a\u0631 \u0628\u0637\u0644 \u0627\u0644\u062f\u0648\u0644\u0629."
       },
       {
        "speaker": "talal",
@@ -15279,21 +15279,21 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
     "beforeShootout": [
      {
       "speaker": "coach",
-      "en": "This is it. Five kicks for the whole of Kuwait. {name}, you're up.",
-      "ar": "\u0647\u0630\u0627 \u0647\u0648. \u062e\u0645\u0633 \u0631\u0643\u0644\u0627\u062a \u0639\u0644\u0649 \u0627\u0644\u0643\u0648\u064a\u062a \u0643\u0644\u0647\u0627. {name}\u060c \u062f\u0648\u0631\u0643."
+      "en": "This is it. Five kicks for the whole country. {name}, you're up.",
+      "ar": "\u0647\u0630\u0627 \u0647\u0648. \u062e\u0645\u0633 \u0631\u0643\u0644\u0627\u062a \u0639\u0644\u0649 \u0627\u0644\u062f\u0648\u0644\u0629 \u0643\u0644\u0647\u0627. {name}\u060c \u062f\u0648\u0631\u0643."
      }
     ],
     "result": {
      "1": [
       {
        "speaker": "presenter",
-       "en": "{name} from {school} is the Kuwait Schools Free Kick Champion!",
-       "ar": "{name} \u0645\u0646 {school} \u0628\u0637\u0644 \u0645\u062f\u0627\u0631\u0633 \u0627\u0644\u0643\u0648\u064a\u062a \u0644\u0644\u0631\u0643\u0644\u0627\u062a \u0627\u0644\u062d\u0631\u0629!"
+       "en": "{name} from {school} is the National Schools Free Kick Champion!",
+       "ar": "{name} \u0645\u0646 {school} \u0628\u0637\u0644 \u0645\u062f\u0627\u0631\u0633 \u0627\u0644\u062f\u0648\u0644\u0629 \u0644\u0644\u0631\u0643\u0644\u0627\u062a \u0627\u0644\u062d\u0631\u0629!"
       },
       {
        "speaker": "coach",
-       "en": "Champion of Kuwait. I've never been prouder of a student.",
-       "ar": "\u0628\u0637\u0644 \u0627\u0644\u0643\u0648\u064a\u062a. \u0639\u0645\u0631\u064a \u0645\u0627 \u0641\u062e\u0631\u062a \u0628\u0637\u0627\u0644\u0628 \u0643\u0630\u0627."
+       "en": "National champion. I've never been prouder of a student.",
+       "ar": "\u0628\u0637\u0644 \u0627\u0644\u062f\u0648\u0644\u0629. \u0639\u0645\u0631\u064a \u0645\u0627 \u0641\u062e\u0631\u062a \u0628\u0637\u0627\u0644\u0628 \u0643\u0630\u0627."
       },
       {
        "speaker": "bader",
@@ -15304,13 +15304,13 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
      "2": [
       {
        "speaker": "presenter",
-       "en": "Silver for {name}! Second in the whole of Kuwait.",
-       "ar": "\u0627\u0644\u0641\u0636\u064a\u0629 \u0644\u0640{name}! \u0627\u0644\u062b\u0627\u0646\u064a \u0639\u0644\u0649 \u0627\u0644\u0643\u0648\u064a\u062a \u0643\u0644\u0647\u0627."
+       "en": "Silver for {name}! Second in the whole country.",
+       "ar": "\u0627\u0644\u0641\u0636\u064a\u0629 \u0644\u0640{name}! \u0627\u0644\u062b\u0627\u0646\u064a \u0639\u0644\u0649 \u0627\u0644\u062f\u0648\u0644\u0629 \u0643\u0644\u0647\u0627."
       },
       {
        "speaker": "coach",
-       "en": "Second in Kuwait. Hold your head up, {name}.",
-       "ar": "\u0627\u0644\u062b\u0627\u0646\u064a \u0639\u0644\u0649 \u0627\u0644\u0643\u0648\u064a\u062a. \u0627\u0631\u0641\u0639 \u0631\u0627\u0633\u0643 \u064a\u0627 {name}."
+       "en": "Second in the country. Hold your head up, {name}.",
+       "ar": "\u0627\u0644\u062b\u0627\u0646\u064a \u0639\u0644\u0649 \u0645\u0633\u062a\u0648\u0649 \u0627\u0644\u062f\u0648\u0644\u0629. \u0627\u0631\u0641\u0639 \u0631\u0627\u0633\u0643 \u064a\u0627 {name}."
       }
      ],
      "3": [
@@ -15391,20 +15391,20 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
      "1": [
       {
        "speaker": "coach",
-       "en": "Champion of Kuwait once. Nobody can ever take that from you.",
-       "ar": "\u0628\u0637\u0644 \u0627\u0644\u0643\u0648\u064a\u062a \u0645\u0631\u0629. \u0645\u062d\u062f \u064a\u0642\u062f\u0631 \u064a\u0627\u062e\u0630\u0647\u0627 \u0645\u0646\u0643."
+       "en": "National champion once. Nobody can ever take that from you.",
+       "ar": "\u0628\u0637\u0644 \u0627\u0644\u062f\u0648\u0644\u0629 \u0645\u0631\u0629. \u0645\u062d\u062f \u064a\u0642\u062f\u0631 \u064a\u0627\u062e\u0630\u0647\u0627 \u0645\u0646\u0643."
       },
       {
        "speaker": "father",
-       "en": "Our son, champion of Kuwait. I'm telling everyone at the diwaniya.",
-       "ar": "\u0648\u0644\u062f\u0646\u0627 \u0628\u0637\u0644 \u0627\u0644\u0643\u0648\u064a\u062a. \u0628\u0642\u0648\u0644\u0647\u0627 \u0644\u0644\u0643\u0644 \u0641\u064a \u0627\u0644\u062f\u064a\u0648\u0627\u0646\u064a\u0629."
+       "en": "Our son, national champion. I'm telling everyone at the diwaniya.",
+       "ar": "\u0648\u0644\u062f\u0646\u0627 \u0628\u0637\u0644 \u0627\u0644\u062f\u0648\u0644\u0629. \u0628\u0642\u0648\u0644\u0647\u0627 \u0644\u0644\u0643\u0644 \u0641\u064a \u0627\u0644\u062f\u064a\u0648\u0627\u0646\u064a\u0629."
       }
      ],
      "2": [
       {
        "speaker": "coach",
        "en": "Two national titles. They'll be talking about you at this school for years.",
-       "ar": "\u0644\u0642\u0628\u064a\u0646 \u0639\u0644\u0649 \u0627\u0644\u0643\u0648\u064a\u062a. \u0627\u0644\u0645\u062f\u0631\u0633\u0629 \u0628\u062a\u062a\u0643\u0644\u0645 \u0639\u0646\u0643 \u0633\u0646\u064a\u0646."
+       "ar": "\u0644\u0642\u0628\u064a\u0646 \u0639\u0644\u0649 \u0645\u0633\u062a\u0648\u0649 \u0627\u0644\u062f\u0648\u0644\u0629. \u0627\u0644\u0645\u062f\u0631\u0633\u0629 \u0628\u062a\u062a\u0643\u0644\u0645 \u0639\u0646\u0643 \u0633\u0646\u064a\u0646."
       },
       {
        "speaker": "talal",
@@ -15415,8 +15415,8 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
      "3": [
       {
        "speaker": "presenter",
-       "en": "Three national titles in three years. A record nobody in the Kuwait Schools Cup has ever reached.",
-       "ar": "\u062b\u0644\u0627\u062b \u0623\u0644\u0642\u0627\u0628 \u0641\u064a \u062b\u0644\u0627\u062b \u0633\u0646\u064a\u0646. \u0631\u0642\u0645 \u0645\u0627 \u0648\u0635\u0644\u0647 \u0623\u062d\u062f \u0641\u064a \u0628\u0637\u0648\u0644\u0629 \u0645\u062f\u0627\u0631\u0633 \u0627\u0644\u0643\u0648\u064a\u062a."
+       "en": "Three national titles in three years. A record nobody in the National Schools Cup has ever reached.",
+       "ar": "\u062b\u0644\u0627\u062b \u0623\u0644\u0642\u0627\u0628 \u0641\u064a \u062b\u0644\u0627\u062b \u0633\u0646\u064a\u0646. \u0631\u0642\u0645 \u0645\u0627 \u0648\u0635\u0644\u0647 \u0623\u062d\u062f \u0641\u064a \u0628\u0637\u0648\u0644\u0629 \u0645\u062f\u0627\u0631\u0633 \u0627\u0644\u062f\u0648\u0644\u0629."
       },
       {
        "speaker": "coach",
@@ -15433,8 +15433,8 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
      },
      {
       "speaker": "coach",
-      "en": "Kuwait's colleges have their own free kick tournament. They want you as their main player.",
-      "ar": "\u0643\u0644\u064a\u0627\u062a \u0627\u0644\u0643\u0648\u064a\u062a \u0639\u0646\u062f\u0647\u0627 \u0628\u0637\u0648\u0644\u0629 \u0631\u0643\u0644\u0627\u062a \u062d\u0631\u0629 \u062e\u0627\u0635\u0629 \u0641\u064a\u0647\u0627. \u064a\u0628\u0648\u0646\u0643 \u0644\u0627\u0639\u0628\u0647\u0645 \u0627\u0644\u0623\u0633\u0627\u0633\u064a."
+      "en": "The country's colleges have their own free kick tournament. They want you as their main player.",
+      "ar": "\u0643\u0644\u064a\u0627\u062a \u0627\u0644\u062f\u0648\u0644\u0629 \u0639\u0646\u062f\u0647\u0627 \u0628\u0637\u0648\u0644\u0629 \u0631\u0643\u0644\u0627\u062a \u062d\u0631\u0629 \u062e\u0627\u0635\u0629 \u0641\u064a\u0647\u0627. \u064a\u0628\u0648\u0646\u0643 \u0644\u0627\u0639\u0628\u0647\u0645 \u0627\u0644\u0623\u0633\u0627\u0633\u064a."
      }
     ]
    }
@@ -15445,12 +15445,12 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
     "ar": "\u0639\u0631\u0648\u0636 \u0627\u0644\u0643\u0644\u064a\u0627\u062a"
    },
    "sub": {
-    "en": "Choose the college you will play for in the Kuwait Colleges Free Kick Cup.",
-    "ar": "\u0627\u062e\u062a\u0631 \u0627\u0644\u0643\u0644\u064a\u0629 \u0627\u0644\u0644\u064a \u0628\u062a\u0644\u0639\u0628 \u0644\u0647\u0627 \u0641\u064a \u0628\u0637\u0648\u0644\u0629 \u0643\u0644\u064a\u0627\u062a \u0627\u0644\u0643\u0648\u064a\u062a \u0644\u0644\u0631\u0643\u0644\u0627\u062a \u0627\u0644\u062d\u0631\u0629."
+    "en": "Choose the college you will play for in the National Colleges Free Kick Cup.",
+    "ar": "\u0627\u062e\u062a\u0631 \u0627\u0644\u0643\u0644\u064a\u0629 \u0627\u0644\u0644\u064a \u0628\u062a\u0644\u0639\u0628 \u0644\u0647\u0627 \u0641\u064a \u0628\u0637\u0648\u0644\u0629 \u0643\u0644\u064a\u0627\u062a \u0627\u0644\u062f\u0648\u0644\u0629 \u0644\u0644\u0631\u0643\u0644\u0627\u062a \u0627\u0644\u062d\u0631\u0629."
    },
    "comingSoon": {
-    "en": "The Kuwait Colleges Free Kick Cup starts now.",
-    "ar": "\u0628\u0637\u0648\u0644\u0629 \u0643\u0644\u064a\u0627\u062a \u0627\u0644\u0643\u0648\u064a\u062a \u0644\u0644\u0631\u0643\u0644\u0627\u062a \u0627\u0644\u062d\u0631\u0629 \u062a\u0628\u062f\u0623 \u0627\u0644\u062d\u064a\u0646."
+    "en": "The National Colleges Free Kick Cup starts now.",
+    "ar": "\u0628\u0637\u0648\u0644\u0629 \u0643\u0644\u064a\u0627\u062a \u0627\u0644\u062f\u0648\u0644\u0629 \u0644\u0644\u0631\u0643\u0644\u0627\u062a \u0627\u0644\u062d\u0631\u0629 \u062a\u0628\u062f\u0623 \u0627\u0644\u062d\u064a\u0646."
    },
    "accept": {
     "en": "Accept",
@@ -15464,8 +15464,8 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
     {
      "id": "ku",
      "name": {
-      "en": "Kuwait University",
-      "ar": "\u062c\u0627\u0645\u0639\u0629 \u0627\u0644\u0643\u0648\u064a\u062a"
+      "en": "Al-Marjan National University",
+      "ar": "\u062c\u0627\u0645\u0639\u0629 \u0627\u0644\u0645\u0631\u062c\u0627\u0646 \u0627\u0644\u0648\u0637\u0646\u064a\u0629"
      },
      "minTitles": 0,
      "scholarship": {
@@ -15473,19 +15473,19 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
       "ar": "\u0645\u0646\u062d\u0629 \u0643\u0627\u0645\u0644\u0629"
      },
      "pitch": {
-      "en": "The oldest university in Kuwait wants its first free kick title.",
-      "ar": "\u0623\u0642\u062f\u0645 \u062c\u0627\u0645\u0639\u0629 \u0641\u064a \u0627\u0644\u0643\u0648\u064a\u062a \u062a\u0628\u064a \u0623\u0648\u0644 \u0644\u0642\u0628 \u0631\u0643\u0644\u0627\u062a \u062d\u0631\u0629."
+      "en": "The oldest university in the country wants its first free kick title.",
+      "ar": "\u0623\u0642\u062f\u0645 \u062c\u0627\u0645\u0639\u0629 \u0641\u064a \u0627\u0644\u062f\u0648\u0644\u0629 \u062a\u0628\u064a \u0623\u0648\u0644 \u0644\u0642\u0628 \u0631\u0643\u0644\u0627\u062a \u062d\u0631\u0629."
      },
      "short": {
-      "en": "KU",
-      "ar": "\u062c\u0627\u0645\u0639\u0629 \u0627\u0644\u0643\u0648\u064a\u062a"
+      "en": "MNU",
+      "ar": "\u0627\u0644\u0645\u0631\u062c\u0627\u0646"
      }
     },
     {
      "id": "paaet",
      "name": {
-      "en": "PAAET College of Basic Education",
-      "ar": "\u0643\u0644\u064a\u0629 \u0627\u0644\u062a\u0631\u0628\u064a\u0629 \u0627\u0644\u0623\u0633\u0627\u0633\u064a\u0629 - \u0627\u0644\u0647\u064a\u0626\u0629 \u0627\u0644\u0639\u0627\u0645\u0629 \u0644\u0644\u062a\u0639\u0644\u064a\u0645 \u0627\u0644\u062a\u0637\u0628\u064a\u0642\u064a"
+      "en": "Al-Sharraa Applied College",
+      "ar": "\u0643\u0644\u064a\u0629 \u0627\u0644\u0634\u0631\u0627\u0639 \u0627\u0644\u062a\u0637\u0628\u064a\u0642\u064a\u0629"
      },
      "minTitles": 0,
      "scholarship": {
@@ -15497,15 +15497,15 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
       "ar": "\u062a\u0645\u0631\u0651\u0646 \u0643\u0644 \u064a\u0648\u0645 \u0645\u0639 \u0637\u0644\u0627\u0628 \u0627\u0644\u062a\u0631\u0628\u064a\u0629 \u0627\u0644\u0628\u062f\u0646\u064a\u0629 \u0639\u0646\u062f\u0646\u0627."
      },
      "short": {
-      "en": "PAAET",
-      "ar": "\u0627\u0644\u062a\u0637\u0628\u064a\u0642\u064a"
+      "en": "SAC",
+      "ar": "\u0627\u0644\u0634\u0631\u0627\u0639"
      }
     },
     {
      "id": "auk",
      "name": {
-      "en": "American University of Kuwait",
-      "ar": "\u0627\u0644\u062c\u0627\u0645\u0639\u0629 \u0627\u0644\u0623\u0645\u0631\u064a\u0643\u064a\u0629 \u0641\u064a \u0627\u0644\u0643\u0648\u064a\u062a"
+      "en": "Horizon Crest University",
+      "ar": "\u062c\u0627\u0645\u0639\u0629 \u0642\u0645\u0629 \u0627\u0644\u0623\u0641\u0642"
      },
      "minTitles": 1,
      "scholarship": {
@@ -15517,15 +15517,15 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
       "ar": "\u0625\u062d\u0646\u0627 \u0646\u062c\u064a\u0628 \u0627\u0644\u0623\u0628\u0637\u0627\u0644 \u0628\u0633. \u0648\u0623\u0646\u062a \u0648\u0627\u062d\u062f \u0645\u0646\u0647\u0645."
      },
      "short": {
-      "en": "AUK",
-      "ar": "\u0627\u0644\u0623\u0645\u0631\u064a\u0643\u064a\u0629"
+      "en": "HCU",
+      "ar": "\u0642\u0645\u0629 \u0627\u0644\u0623\u0641\u0642"
      }
     },
     {
      "id": "gust",
      "name": {
-      "en": "Gulf University for Science and Technology",
-      "ar": "\u062c\u0627\u0645\u0639\u0629 \u0627\u0644\u062e\u0644\u064a\u062c \u0644\u0644\u0639\u0644\u0648\u0645 \u0648\u0627\u0644\u062a\u0643\u0646\u0648\u0644\u0648\u062c\u064a\u0627"
+      "en": "Silver Dune University of Science and Technology",
+      "ar": "\u062c\u0627\u0645\u0639\u0629 \u0627\u0644\u0643\u062b\u0628\u0627\u0646 \u0627\u0644\u0641\u0636\u064a\u0629 \u0644\u0644\u0639\u0644\u0648\u0645 \u0648\u0627\u0644\u062a\u0643\u0646\u0648\u0644\u0648\u062c\u064a\u0627"
      },
      "minTitles": 1,
      "scholarship": {
@@ -15537,15 +15537,15 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
       "ar": "\u0641\u0631\u064a\u0642\u0646\u0627 \u064a\u062d\u062a\u0627\u062c \u0643\u0627\u0628\u062a\u0646. \u0627\u0644\u0634\u0627\u0631\u0629 \u0644\u0643."
      },
      "short": {
-      "en": "GUST",
-      "ar": "\u062c\u0627\u0645\u0639\u0629 \u0627\u0644\u062e\u0644\u064a\u062c"
+      "en": "SDU",
+      "ar": "\u0627\u0644\u0643\u062b\u0628\u0627\u0646 \u0627\u0644\u0641\u0636\u064a\u0629"
      }
     },
     {
      "id": "aum",
      "name": {
-      "en": "American University of the Middle East",
-      "ar": "\u0627\u0644\u062c\u0627\u0645\u0639\u0629 \u0627\u0644\u0623\u0645\u0631\u064a\u0643\u064a\u0629 \u0641\u064a \u0627\u0644\u0634\u0631\u0642 \u0627\u0644\u0623\u0648\u0633\u0637"
+      "en": "Pearl Coast International University",
+      "ar": "\u062c\u0627\u0645\u0639\u0629 \u0633\u0627\u062d\u0644 \u0627\u0644\u0644\u0624\u0644\u0624 \u0627\u0644\u062f\u0648\u0644\u064a\u0629"
      },
      "minTitles": 2,
      "scholarship": {
@@ -15557,14 +15557,14 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
       "ar": "\u0644\u0642\u0628\u064a\u0646. \u0646\u0628\u064a \u0635\u0627\u062d\u0628 \u0627\u0644\u0631\u0642\u0645."
      },
      "short": {
-      "en": "AUM",
-      "ar": "\u0627\u0644\u0634\u0631\u0642 \u0627\u0644\u0623\u0648\u0633\u0637"
+      "en": "PCU",
+      "ar": "\u0633\u0627\u062d\u0644 \u0627\u0644\u0644\u0624\u0644\u0624"
      }
     }
    ]
   },
   "collegeCup": {
-   "note": "College stage after graduation: Kuwait Colleges Free Kick Cup for the college the player accepted. Four college years; each year trial -> league -> final. {college} = chosen college name.",
+   "note": "College stage after graduation: National Colleges Free Kick Cup for the college the player accepted. Four college years; each year trial -> league -> final. {college} = chosen college name.",
    "years": [
     {
      "year": 1,
@@ -15937,8 +15937,8 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
     "start": [
      {
       "speaker": "narrator",
-      "en": "Summer is over. A new campus, new faces, and a new tournament: the Kuwait Colleges Free Kick Cup.",
-      "ar": "\u062e\u0644\u0635 \u0627\u0644\u0635\u064a\u0641. \u062d\u0631\u0645 \u062c\u0627\u0645\u0639\u064a \u062c\u062f\u064a\u062f\u060c \u0648\u062c\u0648\u0647 \u062c\u062f\u064a\u062f\u0629\u060c \u0648\u0628\u0637\u0648\u0644\u0629 \u062c\u062f\u064a\u062f\u0629: \u0628\u0637\u0648\u0644\u0629 \u0643\u0644\u064a\u0627\u062a \u0627\u0644\u0643\u0648\u064a\u062a \u0644\u0644\u0631\u0643\u0644\u0627\u062a \u0627\u0644\u062d\u0631\u0629."
+      "en": "Summer is over. A new campus, new faces, and a new tournament: the National Colleges Free Kick Cup.",
+      "ar": "\u062e\u0644\u0635 \u0627\u0644\u0635\u064a\u0641. \u062d\u0631\u0645 \u062c\u0627\u0645\u0639\u064a \u062c\u062f\u064a\u062f\u060c \u0648\u062c\u0648\u0647 \u062c\u062f\u064a\u062f\u0629\u060c \u0648\u0628\u0637\u0648\u0644\u0629 \u062c\u062f\u064a\u062f\u0629: \u0628\u0637\u0648\u0644\u0629 \u0643\u0644\u064a\u0627\u062a \u0627\u0644\u062f\u0648\u0644\u0629 \u0644\u0644\u0631\u0643\u0644\u0627\u062a \u0627\u0644\u062d\u0631\u0629."
      },
      {
       "speaker": "bader",
@@ -16189,8 +16189,8 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
       "1": [
        {
         "speaker": "presenter",
-        "en": "{name} wins the Kuwait Colleges Free Kick Cup for {college}!",
-        "ar": "{name} \u064a\u0641\u0648\u0632 \u0628\u0643\u0623\u0633 \u0643\u0644\u064a\u0627\u062a \u0627\u0644\u0643\u0648\u064a\u062a \u0644\u0644\u0631\u0643\u0644\u0627\u062a \u0627\u0644\u062d\u0631\u0629 \u0644\u0640{college}!"
+        "en": "{name} wins the National Colleges Free Kick Cup for {college}!",
+        "ar": "{name} \u064a\u0641\u0648\u0632 \u0628\u0643\u0623\u0633 \u0643\u0644\u064a\u0627\u062a \u0627\u0644\u062f\u0648\u0644\u0629 \u0644\u0644\u0631\u0643\u0644\u0627\u062a \u0627\u0644\u062d\u0631\u0629 \u0644\u0640{college}!"
        },
        {
         "speaker": "bader",
@@ -17581,8 +17581,8 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
   "final": {
    "note": "Salah 2026-12-15: the national top 8 play a final tournament (5 kicks each) for the title; Talal appears only in grade 12 (and college year 4).",
    "label": {
-    "en": "Kuwait Final",
-    "ar": "\u0646\u0647\u0627\u0626\u064a \u0627\u0644\u0643\u0648\u064a\u062a"
+    "en": "National Final",
+    "ar": "\u0646\u0647\u0627\u0626\u064a \u0627\u0644\u062f\u0648\u0644\u0629"
    },
    "kicksPerPlayer": 5,
    "finalists": 8,
@@ -17598,8 +17598,8 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
     "1": [
      {
       "speaker": "presenter",
-      "en": "Top of the national table! But the title is decided in the final: the best eight in Kuwait, five kicks each.",
-      "ar": "\u0627\u0644\u0623\u0648\u0644 \u0628\u0627\u0644\u062c\u062f\u0648\u0644! \u0628\u0633 \u0627\u0644\u0644\u0642\u0628 \u064a\u062a\u062d\u062f\u062f \u0628\u0627\u0644\u0646\u0647\u0627\u0626\u064a: \u0623\u0641\u0636\u0644 \u062b\u0645\u0627\u0646\u064a\u0629 \u0628\u0627\u0644\u0643\u0648\u064a\u062a\u060c \u062e\u0645\u0633 \u0631\u0643\u0644\u0627\u062a \u0644\u0643\u0644 \u0648\u0627\u062d\u062f."
+      "en": "Top of the national table! But the title is decided in the final: the best eight in the country, five kicks each.",
+      "ar": "\u0627\u0644\u0623\u0648\u0644 \u0628\u0627\u0644\u062c\u062f\u0648\u0644! \u0628\u0633 \u0627\u0644\u0644\u0642\u0628 \u064a\u062a\u062d\u062f\u062f \u0628\u0627\u0644\u0646\u0647\u0627\u0626\u064a: \u0623\u0641\u0636\u0644 \u062b\u0645\u0627\u0646\u064a\u0629 \u0628\u0627\u0644\u062f\u0648\u0644\u0629\u060c \u062e\u0645\u0633 \u0631\u0643\u0644\u0627\u062a \u0644\u0643\u0644 \u0648\u0627\u062d\u062f."
      }
     ],
     "2": [
@@ -17612,8 +17612,8 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
     "3": [
      {
       "speaker": "presenter",
-      "en": "Third, and into the final with the best eight in Kuwait!",
-      "ar": "\u0627\u0644\u062b\u0627\u0644\u062b\u060c \u0648\u062f\u062e\u0644 \u0627\u0644\u0646\u0647\u0627\u0626\u064a \u0645\u0639 \u0623\u0641\u0636\u0644 \u062b\u0645\u0627\u0646\u064a\u0629 \u0628\u0627\u0644\u0643\u0648\u064a\u062a!"
+      "en": "Third, and into the final with the best eight in the country!",
+      "ar": "\u0627\u0644\u062b\u0627\u0644\u062b\u060c \u0648\u062f\u062e\u0644 \u0627\u0644\u0646\u0647\u0627\u0626\u064a \u0645\u0639 \u0623\u0641\u0636\u0644 \u062b\u0645\u0627\u0646\u064a\u0629 \u0628\u0627\u0644\u062f\u0648\u0644\u0629!"
      }
     ],
     "default": [
@@ -17632,8 +17632,8 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
     },
     {
      "speaker": "presenter",
-     "en": "Eight finalists from across Kuwait. Five kicks each, and only one champion.",
-     "ar": "\u062b\u0645\u0627\u0646\u064a\u0629 \u0645\u062a\u0623\u0647\u0644\u064a\u0646 \u0645\u0646 \u0643\u0644 \u0627\u0644\u0643\u0648\u064a\u062a. \u062e\u0645\u0633 \u0631\u0643\u0644\u0627\u062a \u0644\u0643\u0644 \u0648\u0627\u062d\u062f\u060c \u0648\u0628\u0637\u0644 \u0648\u0627\u062d\u062f \u0628\u0633."
+     "en": "Eight finalists from across the country. Five kicks each, and only one champion.",
+     "ar": "\u062b\u0645\u0627\u0646\u064a\u0629 \u0645\u062a\u0623\u0647\u0644\u064a\u0646 \u0645\u0646 \u0643\u0644 \u0627\u0644\u062f\u0648\u0644\u0629. \u062e\u0645\u0633 \u0631\u0643\u0644\u0627\u062a \u0644\u0643\u0644 \u0648\u0627\u062d\u062f\u060c \u0648\u0628\u0637\u0644 \u0648\u0627\u062d\u062f \u0628\u0633."
     },
     {
      "speaker": "talal",
@@ -17657,8 +17657,8 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
     "1": [
      {
       "speaker": "presenter",
-      "en": "{name} wins the final and is champion of Kuwait!",
-      "ar": "{name} \u064a\u0641\u0648\u0632 \u0628\u0627\u0644\u0646\u0647\u0627\u0626\u064a \u0648\u0647\u0648 \u0628\u0637\u0644 \u0627\u0644\u0643\u0648\u064a\u062a!"
+      "en": "{name} wins the final and is national champion!",
+      "ar": "{name} \u064a\u0641\u0648\u0632 \u0628\u0627\u0644\u0646\u0647\u0627\u0626\u064a \u0648\u0647\u0648 \u0628\u0637\u0644 \u0627\u0644\u062f\u0648\u0644\u0629!"
      },
      {
       "speaker": "talal",
@@ -17674,8 +17674,8 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
     "2": [
      {
       "speaker": "presenter",
-      "en": "Silver for {name}! Second in the final, second in all of Kuwait.",
-      "ar": "\u0627\u0644\u0641\u0636\u064a\u0629 \u0644\u0640{name}! \u0627\u0644\u062b\u0627\u0646\u064a \u0628\u0627\u0644\u0646\u0647\u0627\u0626\u064a\u060c \u0648\u0627\u0644\u062b\u0627\u0646\u064a \u0639\u0644\u0649 \u0627\u0644\u0643\u0648\u064a\u062a \u0643\u0644\u0647\u0627."
+      "en": "Silver for {name}! Second in the final, second in the whole country.",
+      "ar": "\u0627\u0644\u0641\u0636\u064a\u0629 \u0644\u0640{name}! \u0627\u0644\u062b\u0627\u0646\u064a \u0628\u0627\u0644\u0646\u0647\u0627\u0626\u064a\u060c \u0648\u0627\u0644\u062b\u0627\u0646\u064a \u0639\u0644\u0649 \u0627\u0644\u062f\u0648\u0644\u0629 \u0643\u0644\u0647\u0627."
      },
      {
       "speaker": "coach",
@@ -17686,8 +17686,8 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
     "3": [
      {
       "speaker": "presenter",
-      "en": "Bronze for {name} in the Kuwait final!",
-      "ar": "\u0627\u0644\u0628\u0631\u0648\u0646\u0632\u064a\u0629 \u0644\u0640{name} \u0641\u064a \u0646\u0647\u0627\u0626\u064a \u0627\u0644\u0643\u0648\u064a\u062a!"
+      "en": "Bronze for {name} in the national final!",
+      "ar": "\u0627\u0644\u0628\u0631\u0648\u0646\u0632\u064a\u0629 \u0644\u0640{name} \u0641\u064a \u0646\u0647\u0627\u0626\u064a \u0627\u0644\u062f\u0648\u0644\u0629!"
      },
      {
       "speaker": "bader",
@@ -17698,8 +17698,8 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
     "out": [
      {
       "speaker": "coach",
-      "en": "A finalist in all of Kuwait. Be proud, {name}, and come back stronger.",
-      "ar": "\u0645\u0646 \u0627\u0644\u0645\u062a\u0623\u0647\u0644\u064a\u0646 \u0644\u0646\u0647\u0627\u0626\u064a \u0627\u0644\u0643\u0648\u064a\u062a \u0643\u0644\u0647\u0627. \u0627\u0641\u062a\u062e\u0631 \u064a\u0627 {name}\u060c \u0648\u0627\u0631\u062c\u0639 \u0623\u0642\u0648\u0649."
+      "en": "A national finalist. Be proud, {name}, and come back stronger.",
+      "ar": "\u0645\u0646 \u0627\u0644\u0645\u062a\u0623\u0647\u0644\u064a\u0646 \u0644\u0646\u0647\u0627\u0626\u064a \u0627\u0644\u062f\u0648\u0644\u0629 \u0643\u0644\u0647\u0627. \u0627\u0641\u062a\u062e\u0631 \u064a\u0627 {name}\u060c \u0648\u0627\u0631\u062c\u0639 \u0623\u0642\u0648\u0649."
      }
     ]
    }
@@ -17846,8 +17846,8 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
     "stat": "nationalTitles",
     "need": 1,
     "name": {
-     "en": "Champion of Kuwait",
-     "ar": "\u0628\u0637\u0644 \u0627\u0644\u0643\u0648\u064a\u062a"
+     "en": "National champion",
+     "ar": "\u0628\u0637\u0644 \u0627\u0644\u062f\u0648\u0644\u0629"
     },
     "desc": {
      "en": "Win the national round.",
@@ -18283,7 +18283,7 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
   var T = {
     en: {
       title: 'School League',
-      subtitle: 'Kuwait Schools Free Kick Cup',
+      subtitle: 'National Schools Free Kick Cup',
       story: 'Story: Grade 10',
       storySub: 'Class round, then the school round',
       schoolRound: 'School round',
@@ -18305,7 +18305,7 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
       startYear: function (g) { return 'Start ' + g; },
       voiceOn: 'Voice: on', voiceOff: 'Voice: off',
       qualifiedFor: { 'class': 'You qualified for the school round!', school: 'You qualified for the governorate round!', governorate: 'You qualified for the national round!' },
-      champion: 'Champion of Kuwait!', medal: 'A national medal!',
+      champion: 'National champion!', medal: 'A national medal!',
       titles: 'National titles',
       yearOver: 'School year over',
       schoolRoundSub: 'Grade 10 \u00b7 top 3 of every class',
@@ -18351,7 +18351,7 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
     },
     ar: {
       title: '\u062f\u0648\u0631\u064a \u0627\u0644\u0645\u062f\u0627\u0631\u0633',
-      subtitle: '\u0628\u0637\u0648\u0644\u0629 \u0645\u062f\u0627\u0631\u0633 \u0627\u0644\u0643\u0648\u064a\u062a \u0644\u0644\u0631\u0643\u0644\u0627\u062a \u0627\u0644\u062d\u0631\u0629',
+      subtitle: '\u0628\u0637\u0648\u0644\u0629 \u0645\u062f\u0627\u0631\u0633 \u0627\u0644\u062f\u0648\u0644\u0629 \u0644\u0644\u0631\u0643\u0644\u0627\u062a \u0627\u0644\u062d\u0631\u0629',
       story: '\u0627\u0644\u0642\u0635\u0629: \u0627\u0644\u0635\u0641 \u0627\u0644\u0639\u0627\u0634\u0631',
       storySub: '\u062f\u0648\u0631 \u0627\u0644\u0641\u0635\u0644\u060c \u062b\u0645 \u062f\u0648\u0631 \u0627\u0644\u0645\u062f\u0631\u0633\u0629',
       schoolRound: '\u062f\u0648\u0631 \u0627\u0644\u0645\u062f\u0631\u0633\u0629',
@@ -18373,7 +18373,7 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
       startYear: function (g) { return '\u0627\u0628\u062f\u0623 ' + g; },
       voiceOn: '\u0627\u0644\u0635\u0648\u062a: \u0634\u063a\u0651\u0627\u0644', voiceOff: '\u0627\u0644\u0635\u0648\u062a: \u0645\u0637\u0641\u064a',
       qualifiedFor: { 'class': '\u062a\u0623\u0647\u0644\u062a \u0644\u062f\u0648\u0631 \u0627\u0644\u0645\u062f\u0631\u0633\u0629!', school: '\u062a\u0623\u0647\u0644\u062a \u0644\u062f\u0648\u0631 \u0627\u0644\u0645\u062d\u0627\u0641\u0638\u0629!', governorate: '\u062a\u0623\u0647\u0644\u062a \u0644\u0644\u062f\u0648\u0631 \u0627\u0644\u0646\u0647\u0627\u0626\u064a!' },
-      champion: '\u0628\u0637\u0644 \u0627\u0644\u0643\u0648\u064a\u062a!', medal: '\u0645\u064a\u062f\u0627\u0644\u064a\u0629 \u0639\u0644\u0649 \u0645\u0633\u062a\u0648\u0649 \u0627\u0644\u0643\u0648\u064a\u062a!',
+      champion: '\u0628\u0637\u0644 \u0627\u0644\u062f\u0648\u0644\u0629!', medal: '\u0645\u064a\u062f\u0627\u0644\u064a\u0629 \u0639\u0644\u0649 \u0645\u0633\u062a\u0648\u0649 \u0627\u0644\u062f\u0648\u0644\u0629!',
       titles: '\u0627\u0644\u0623\u0644\u0642\u0627\u0628',
       yearOver: '\u0627\u0646\u062a\u0647\u062a \u0627\u0644\u0633\u0646\u0629 \u0627\u0644\u062f\u0631\u0627\u0633\u064a\u0629',
       schoolRoundSub: '\u0627\u0644\u0639\u0627\u0634\u0631 \u00b7 \u0623\u0641\u0636\u0644 \u062b\u0644\u0627\u062b\u0629 \u0645\u0646 \u0643\u0644 \u0641\u0635\u0644',
@@ -20388,7 +20388,7 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
       await playCollege(gen);
     }
 
-    // ---------------------------------------------------------------- college stage (Kuwait Colleges Free Kick Cup)
+    // ---------------------------------------------------------------- college stage (National Colleges Free Kick Cup)
     var CC = CAMP.collegeCup;
     function collegeYear(y) { for (var i = 0; i < CC.years.length; i++) if (CC.years[i].year === y) return CC.years[i]; return CC.years[0]; }
     function myCollege() { var id = S.camp && S.camp.college; for (var i = 0; i < CAMP.college.offers.length; i++) if (CAMP.college.offers[i].id === id) return CAMP.college.offers[i]; return CAMP.college.offers[0]; }
@@ -21178,7 +21178,7 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
   var KEYS = {
     setup: 7, runup: 4, kick: 4, goal_plain: 5, goal_corner: 3, goal_post: 3, goal_bar: 2, goal_fast: 3, goal_curl: 3, goal_epic: 3, saved: 4, caught: 3, post: 3, bar: 3, wall: 3, wide: 3, high: 3
   };
-  // Salah 2026-12-18: the old crowd recordings are removed; only the Kuwaiti fan chant (chant_kw) and the referee whistle remain
+  // Salah 2026-12-18: the old crowd recordings are removed; only the fan chant (chant_kw) and the referee whistle remain
   var CROWD = ['whistle', 'chant_kw'];
   var OLD_CROWD = { bed_small: 1, bed_medium: 1, bed_big: 1, roar_small: 1, roar_big: 1, ooh: 1, groan: 1, applause: 1 };
 
@@ -21191,7 +21191,7 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
 
   // ----------------------------------------------------------------- audio graph + loading
   var ac = null, crowdOut = null, voiceOut = null, bedGain = null, bedSrc = null, bedName = null, chantGain = null, chantSrc = null;
-  // Kuwaiti fans chanting (Salah 2026-12-17, from his two fan videos): a loop at 30% under the commentator, kick and post/bar sounds
+  // Fans chanting (Salah 2026-12-17, from his two fan videos): a loop at 30% under the commentator, kick and post/bar sounds
   var CHANT_VOL = 0.3;
   var buf = {};          // 'crowd/bed_big' | 'en/goal_post_1' -> AudioBuffer (or a pending Promise)
   var voiceSrc = null, voiceKey = null, voiceEnds = 0, last = {}, timers = [];
@@ -23812,8 +23812,8 @@ function frame(now) {
 
 // ------------------------------------------------------------------ trophy celebration (story opts.onTrophy, graphics state.trophy + camera 'trophy', player phase 'trophy')
 const TROPHY_SPOT = { x: 0, z: 18 };
-const TROPHY_TXT = { en: { class: 'Class champion!', school: 'School champion!', governorate: 'Governorate champion!', national: 'Champion of Kuwait!', final: 'Champion of Kuwait!', trial: 'College trial winner!', league: 'College league champion!', cfinal: 'College champion!', event: 'Cup winner!', local: 'Challenge champion', tap: 'Tap to continue' },
-                     ar: { class: 'بطل الفصل!', school: 'بطل المدرسة!', governorate: 'بطل المحافظة!', national: 'بطل الكويت!', final: 'بطل الكويت!', trial: 'الأول في اختبارات الجامعة!', league: 'بطل دوري الجامعات!', cfinal: 'بطل الجامعات!', event: 'بطل الكأس!', local: 'بطل التحدي', tap: 'المس للمتابعة' } };
+const TROPHY_TXT = { en: { class: 'Class champion!', school: 'School champion!', governorate: 'Governorate champion!', national: 'National champion!', final: 'National champion!', trial: 'College trial winner!', league: 'College league champion!', cfinal: 'College champion!', event: 'Cup winner!', local: 'Challenge champion', tap: 'Tap to continue' },
+                     ar: { class: 'بطل الفصل!', school: 'بطل المدرسة!', governorate: 'بطل المحافظة!', national: 'بطل الدولة!', final: 'بطل الدولة!', trial: 'الأول في اختبارات الجامعة!', league: 'بطل دوري الجامعات!', cfinal: 'بطل الجامعات!', event: 'بطل الكأس!', local: 'بطل التحدي', tap: 'المس للمتابعة' } };
 let trophy = null;
 function showTrophy(o) {
   o = o || {};
