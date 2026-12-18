@@ -234,13 +234,54 @@ html .gfs-mini .gfs-table td:first-child,html .gfs-mini .gfs-table th{white-spac
     (document.body || document.documentElement).appendChild(root);
   }
 
+  // ---- old claude.ai page: tell every visitor about the new link and how to bring their progress (Salah 2026-12-18)
+  var NEW_URL = 'https://alaslawis.github.io/School-league-/';
+  function showMove() {
+    if (!document.body) return document.addEventListener('DOMContentLoaded', showMove);
+    var ar = lang() === 'ar';
+    var T = ar ? { h: 'اللعبة انتقلت إلى رابط جديد!', p: 'العب الآن بدون حساب Claude، وتقدّمك محفوظ في حسابك على أي جهاز. البطولة الأونلاين هناك مفتوحة للجميع.',
+        steps: ['انسخ كود تقدّمك من الزر بالأسفل.', 'افتح الرابط الجديد وأنشئ حساباً (اسم مستخدم وكلمة سر).', 'في اللعبة الجديدة: القائمة ← خانات الحفظ ← استرجاع من كود، والصق الكود واضغط استرجاع.'],
+        copy: 'نسخ كود تقدّمي', copied: 'تم النسخ ✓ الصقه في اللعبة الجديدة', copyLink: 'نسخ الرابط', linkCopied: 'تم نسخ الرابط ✓', open: 'افتح الرابط الجديد', stay: 'أكمل هنا', manual: 'إذا لم يُنسخ تلقائياً، اضغط مطولاً على الكود واختر نسخ:' }
+      : { h: 'The game has moved to a new link!', p: 'Play without a Claude account; your progress is saved in your account on any device. The online cup there is open to everyone.',
+        steps: ['Copy your progress code with the button below.', 'Open the new link and create an account (username + password).', 'In the new game: Menu > Save slots > Restore from code, paste the code and press Restore.'],
+        copy: 'Copy my progress code', copied: 'Copied ✓ Paste it in the new game', copyLink: 'Copy link', linkCopied: 'Link copied ✓', open: 'Open the new link', stay: 'Continue here', manual: 'If it did not copy, long-press the code and choose Copy:' };
+    var r = document.createElement('div'); r.className = 'slg'; r.dir = ar ? 'rtl' : 'ltr';
+    ['pointerdown', 'click', 'keydown', 'touchstart'].forEach(function (ev) { r.addEventListener(ev, function (e) { e.stopPropagation(); }); });
+    var st = document.createElement('style');
+    st.textContent = '.slg{position:fixed;inset:0;z-index:2147483000;background:#000c;display:flex;align-items:center;justify-content:center;font:15px/1.45 system-ui,"Noto Sans Arabic",sans-serif;color:#fff}' +
+      '.slg-box{width:min(440px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:#0d1424;border:2px solid #f2b632;border-radius:18px;padding:18px}' +
+      '.slg h1{margin:0 0 6px;font-size:22px;color:#f2b632;text-align:center}.slg p{margin:0 0 10px;opacity:.9;font-size:14px}.slg ol{margin:0 0 10px;padding-inline-start:20px}.slg li{margin:4px 0}' +
+      '.slg a.url{display:block;text-align:center;direction:ltr;color:#7cc7ff;font-weight:700;word-break:break-all;margin:6px 0 10px}' +
+      '.slg button{display:block;width:100%;margin-top:8px;padding:12px;border-radius:12px;border:0;font:800 16px system-ui,"Noto Sans Arabic",sans-serif;cursor:pointer}' +
+      '.slg .gold{background:linear-gradient(#ffd35a,#e0a21b);color:#1b1300}.slg .sec{background:#ffffff1f;color:#fff;border:1px solid #fff5}' +
+      '.slg textarea{width:100%;box-sizing:border-box;height:70px;margin-top:8px;font:11px monospace;direction:ltr;background:#0007;color:#fff;border:1px solid #f2b632;border-radius:8px;display:none}.slg .note{font-size:13px;margin-top:6px;color:#3ddc84;text-align:center;min-height:1em}';
+    r.appendChild(st);
+    var box = document.createElement('div'); box.className = 'slg-box'; r.appendChild(box);
+    function add(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; box.appendChild(e); return e; }
+    add('h1', null, T.h); add('p', null, T.p);
+    var a = add('a', 'url', NEW_URL); a.href = NEW_URL; a.target = '_blank'; a.rel = 'noopener';
+    var ol = add('ol'); T.steps.forEach(function (x) { var li = document.createElement('li'); li.textContent = x; ol.appendChild(li); });
+    var note = add('div', 'note', '');
+    var ta = add('textarea'); ta.readOnly = true;
+    function copyText(txt, ok) {
+      var done = function () { note.textContent = ok; };
+      var fallback = function () { ta.value = txt; ta.style.display = 'block'; ta.focus(); ta.select(); var good = false; try { good = document.execCommand('copy'); } catch (e) {} note.textContent = good ? ok : T.manual; };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { done(); ta.value = txt; ta.style.display = 'block'; }, fallback); else fallback();
+    }
+    var b1 = add('button', 'gold', T.copy); b1.onclick = function () { var c = window.GFSaveSync ? GFSaveSync.exportCode() : ''; copyText(c, T.copied); };
+    var b2 = add('button', 'sec', T.open); b2.onclick = function () { try { window.open(NEW_URL, '_blank', 'noopener'); } catch (e) {} };
+    var b3 = add('button', 'sec', T.copyLink); b3.onclick = function () { copyText(NEW_URL, T.linkCopied); };
+    var b4 = add('button', 'sec', T.stay); b4.onclick = function () { if (r.parentNode) r.parentNode.removeChild(r); };
+    document.body.appendChild(r);
+  }
+
   async function start() {
     // inside claude.ai the page can't reach outside hosts: no server mode there
     var ok = false;
     try { await rpc('gf_count', {}, 6000); ok = true; } catch (e) { ok = false; }
     S.mode = ok ? 'on' : 'off';
     resolveReady(ok);
-    if (!ok) { resolveSigned(false); return; }
+    if (!ok) { resolveSigned(false); if (!/github\.io$/.test(location.hostname)) showMove(); return; }
     if (S.token) {
       try { var j = await rpc('gf_load', { p_token: S.token }); signedIn(j, false); return; }
       catch (e) {
