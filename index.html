@@ -32,6 +32,7 @@ body.gf-st-hide .gfs-mini,body.gf-st-hide .gflm-mini{visibility:hidden}
 #soSprint.on{background:#f2c230;color:#1b1300}
 body.soMode #spinPad{width:104px!important;height:104px!important}
 body.soMode #focusBtn{display:none!important}#soTimer.low{color:#ff5a5a;border-color:#ff5a5a}
+/* human keeper panel (keeper-controls.js): start below the top HUD row so Menu, score and standings stay tappable */.gf-kc{top:calc(64px + env(safe-area-inset-top,0px))!important;height:calc(50% - 64px - env(safe-area-inset-top,0px))!important}
 #menuBtn{pointer-events:auto;font:inherit;font-size:14px;color:#fff;background:#0008;border:1px solid #fff6;border-radius:10px;padding:6px 12px;min-height:36px;cursor:pointer}
 #menuBtn:hover{background:#000b}
 #menuBtn.off{display:none}
@@ -24078,13 +24079,13 @@ window.GFStudioVideo='data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZj
   var TXT = {
     en: { title: 'Local multiplayer', sub: 'Pass the phone. Everyone takes the same 5 free kicks.', players: 'Players', name: 'Player',
       type: 'Match type', typeFree: 'Free kicks', typeSo: 'American penalties (8 s)', keeper: 'Keeper', easy: 'Easy', normal: 'Normal', hard: 'Hard', start: 'Start', back: 'Back',
-      pass: function (n) { return 'Pass the phone to ' + n; }, ready: "I'm ready", shotOf: function (i, n) { return 'shot ' + i + ' of ' + n; },
+      pass: function (n) { return 'Pass the phone to ' + n; }, gk: 'Who keeps goal?', gkCpu: 'Computer', gkFriend: 'A friend (same phone)', vsGk: function (a, k) { return a + ' shoots · ' + k + ' keeps goal'; }, holdTip: 'Hold the phone flat between you: the keeper uses the top half.', ready: "I'm ready", shotOf: function (i, n) { return 'shot ' + i + ' of ' + n; },
       turnOf: function (n) { return n + "'s turn"; }, score: 'Scores', pts: 'pts', player: 'Player', goalsH: 'Goals', goals: 'goals',
       sd: 'Sudden death! One shot each until someone is ahead.', sdShot: 'sudden death', winner: function (n) { return n + ' wins!'; },
       draw: 'It is a draw!', again: 'Play again', newPlayers: 'New players', menu: 'Main menu', quit: 'Quit match', needName: 'Every player must type a name.', needSchool: 'Every player must choose the school he represents.', nameBad: 'Every player needs a different name.' },
     ar: { title: 'لاعبين محليين', sub: 'مرّروا الجوال. كل لاعب يسدد نفس الـ 5 ركلات حرة.', players: 'عدد اللاعبين', name: 'لاعب',
       type: 'نوع المباراة', typeFree: 'ركلات حرة', typeSo: 'ركلات ترجيح أمريكية (8 ث)', keeper: 'الحارس', easy: 'سهل', normal: 'عادي', hard: 'صعب', start: 'ابدأ', back: 'رجوع',
-      pass: function (n) { return 'مرّر الجوال إلى ' + n; }, ready: 'أنا جاهز', shotOf: function (i, n) { return 'التسديدة ' + i + ' من ' + n; },
+      pass: function (n) { return 'مرّر الجوال إلى ' + n; }, gk: 'من يحرس المرمى؟', gkCpu: 'الكمبيوتر', gkFriend: 'صديق (نفس الجوال)', vsGk: function (a, k) { return a + ' يسدد · ' + k + ' يحرس'; }, holdTip: 'ضعوا الجوال بينكما: الحارس يتحكم من النصف العلوي.', ready: 'أنا جاهز', shotOf: function (i, n) { return 'التسديدة ' + i + ' من ' + n; },
       turnOf: function (n) { return 'دور ' + n; }, score: 'النتائج', pts: 'نقطة', player: 'اللاعب', goalsH: 'أهداف', goals: 'أهداف',
       sd: 'ركلات ترجيحية! تسديدة واحدة لكل لاعب حتى يتقدم أحدكم.', sdShot: 'ترجيح', winner: function (n) { return 'الفائز: ' + n + '!'; },
       draw: 'تعادل!', again: 'العب مرة أخرى', newPlayers: 'لاعبين جدد', menu: 'القائمة الرئيسية', quit: 'إنهاء المباراة', needName: 'كل لاعب يجب أن يكتب اسمه.', needSchool: 'كل لاعب يجب أن يختار المدرسة التي يمثلها.', nameBad: 'كل لاعب يحتاج اسماً مختلفاً.' }
@@ -24096,7 +24097,7 @@ window.GFStudioVideo='data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZj
     var t = function (k) { return (TXT[lang()] || TXT.en)[k]; };
     var root = null, M = null;
     var saved = (function () { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch (e) { return {}; } })();
-    var setup = { n: Math.min(4, Math.max(2, saved.n | 0 || 2)), names: Array.isArray(saved.names) ? saved.names.slice(0, 4) : [], schools: Array.isArray(saved.schools) ? saved.schools.slice(0, 4) : [], keeper: saved.keeper || 'normal', type: saved.type === 'shootout' ? 'shootout' : 'free' };
+    var setup = { n: Math.min(4, Math.max(2, saved.n | 0 || 2)), names: Array.isArray(saved.names) ? saved.names.slice(0, 4) : [], schools: Array.isArray(saved.schools) ? saved.schools.slice(0, 4) : [], keeper: saved.keeper || 'normal', type: saved.type === 'shootout' ? 'shootout' : 'free', gk: saved.gk === 'friend' ? 'friend' : 'cpu' };
 
     function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
     function btn(cls, text, fn) { var b = el('button', cls, text); b.type = 'button'; b.onclick = fn; return b; }
@@ -24139,9 +24140,15 @@ window.GFStudioVideo='data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZj
       var tr = el('div', 'gflm-row');
       ['free', 'shootout'].forEach(function (k) { tr.appendChild(btn('gflm-chip' + (setup.type === k ? ' on' : ''), t(k === 'free' ? 'typeFree' : 'typeSo'), function () { readNames(); setup.type = k; open(); })); });
       box.appendChild(tr);
-      box.appendChild(el('h3', null, t('keeper')));
+      if (setup.type === 'shootout') {   // Salah 2026-12-23: in the friends match one attacks and the other keeps goal
+        box.appendChild(el('h3', null, t('gk')));
+        var gr = el('div', 'gflm-row');
+        ['cpu', 'friend'].forEach(function (k) { gr.appendChild(btn('gflm-chip' + (setup.gk === k ? ' on' : ''), t(k === 'cpu' ? 'gkCpu' : 'gkFriend'), function () { readNames(); setup.gk = k; open(); })); });
+        box.appendChild(gr);
+      }
+      if (!(setup.type === 'shootout' && setup.gk === 'friend')) box.appendChild(el('h3', null, t('keeper')));
       var kr = el('div', 'gflm-row');
-      ['easy', 'normal', 'hard'].forEach(function (k) { kr.appendChild(btn('gflm-chip' + (setup.keeper === k ? ' on' : ''), t(k), function () { readNames(); setup.keeper = k; open(); })); });
+      if (!(setup.type === 'shootout' && setup.gk === 'friend')) ['easy', 'normal', 'hard'].forEach(function (k) { kr.appendChild(btn('gflm-chip' + (setup.keeper === k ? ' on' : ''), t(k), function () { readNames(); setup.keeper = k; open(); })); });
       box.appendChild(kr);
       var err = el('p', 'gflm-err'); box.appendChild(err);
       box.appendChild(btn('gflm-go', t('start'), function () {
@@ -24161,7 +24168,7 @@ window.GFStudioVideo='data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZj
     // ------------------------------------------------------------ match flow
     function start(names, schools) {
       var spots = []; for (var i = 0; i < SHOTS; i++) spots.push(spot());
-      M = { players: names.map(function (n, i) { return { name: n, school: (schools || [])[i] || '', shots: [], sd: [] }; }), spots: spots, keeper: setup.keeper, type: setup.type,
+      M = { players: names.map(function (n, i) { return { name: n, school: (schools || [])[i] || '', shots: [], sd: [] }; }), spots: spots, keeper: setup.keeper, type: setup.type, gk: setup.type === 'shootout' ? setup.gk : 'cpu',
             cur: 0, sd: null, sdRound: 0 };
       passTo(0);
     }
@@ -24197,15 +24204,17 @@ window.GFStudioVideo='data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZj
       box.appendChild(el('div', 'gflm-big', '📱 ' + t('pass')(p.name)));
       if (schoolOf(p)) box.appendChild(el('p', 'gflm-note gflm-sch', '🏫 ' + schoolOf(p)));
       box.appendChild(el('p', 'gflm-note', M.sd ? t('sd') : t('turnOf')(p.name) + ' · ' + t('shotOf')(p.shots.length + 1, SHOTS)));
+      if (M.gk === 'friend') { box.appendChild(el('p', 'gflm-note', '🧤 ' + t('vsGk')(p.name, gkOf(i)))); box.appendChild(el('p', 'gflm-note', t('holdTip'))); }
       if (M.players.some(function (q) { return q.shots.length; })) { box.appendChild(el('h3', null, t('score'))); scoreList(box, p); }
       box.appendChild(btn('gflm-go', t('ready'), function () { hide(); next(); }));
       box.appendChild(btn('gflm-x', t('quit'), close));
     }
+    function gkOf(i) { return M.players[(i + 1) % M.players.length].name; }   // the next player keeps goal
     function next() {
       var p = M.players[M.cur], pos, hint;
       if (M.sd) { pos = M.sd.spot; hint = p.name + ' · ' + t('sdShot'); }
       else { pos = M.spots[p.shots.length]; hint = p.name + ' · ' + t('shotOf')(p.shots.length + 1, SHOTS) + ' · ' + tot(p).pts + ' ' + t('pts'); }
-      o.play({ ballPos: pos, keeperDifficulty: M.keeper, hint: hint, player: p.name, type: M.type });
+      o.play({ ballPos: pos, keeperDifficulty: M.keeper, hint: hint, player: p.name, type: M.type, humanKeeper: M.gk === 'friend' ? gkOf(M.cur) : null });
       drawMini();
     }
     // ------------------------------------------------------------ in-kick HUD: shooter name (top) + score table (top corner, like story's mini standings)
@@ -24648,15 +24657,21 @@ function updateHud(ks) {
 }
 
 // ------------------------------------------------------------------ kick setup
+let keeperCtl = null;
 function startKick(c) {
   cfg = c || {};
   const bp = cfg.ballPos || { x: 0, y: R, z: 22 };
   GFBall.reset(ball, { x: bp.x, y: R, z: bp.z });
   if (GFBall.setWind) GFBall.setWind(ball, cfg.weather ? { x: cfg.weather.windX || 0, y: 0, z: cfg.weather.windZ || 0 } : null);
   trail.length = 0;
+  if (keeperCtl) { try { keeperCtl.destroy(); } catch (e) {} keeperCtl = null; }
   keeper = new GFKeeper.Goalkeeper({ difficulty: cfg.keeperDifficulty || 'normal', seed: (Math.random() * 1e9) | 0 });
   const isSo = cfg.mode === 'shootout';
-  const setup = isSo ? (keeper.setupShootout ? keeper.setupShootout({ ballPos: { x: bp.x, y: R, z: bp.z }, personality: cfg.personality || undefined }) : (keeper.setupFreeKick({ x: bp.x, y: R, z: bp.z }), {})) : keeper.setupFreeKick({ x: bp.x, y: R, z: bp.z });
+  const setup = isSo ? (keeper.setupShootout ? keeper.setupShootout({ ballPos: { x: bp.x, y: R, z: bp.z }, personality: cfg.personality || undefined, human: !!cfg.humanKeeper }) : (keeper.setupFreeKick({ x: bp.x, y: R, z: bp.z }), {})) : keeper.setupFreeKick({ x: bp.x, y: R, z: bp.z });
+  if (isSo && cfg.humanKeeper && window.GFKeeperControls) {   // friends match: a person keeps goal from the top half of the phone
+    if (keeper.setHuman) keeper.setHuman(true);
+    try { keeperCtl = GFKeeperControls.create({ keeper, root: document.body, lang }); } catch (e) { console.error(e); keeperCtl = null; }
+  }
   wall = (!isSo && setup && setup.wall) || { players: [] };
   wall.players.forEach((p) => { p.jump = 0; });
   wall.type = cfg.wallType || wall.type || 'mannequin';   // grade 10: metal mannequins that never jump; later rounds: 'players'
@@ -25255,7 +25270,7 @@ function soEnd(why) {
 function soNext(report) {
   if (!so) return;
   so.phase = null; hideBanner();
-  if (so.local) { if (localMatch) localMatch.onKick(report); return; }
+  if (so.local) { if (keeperCtl) { try { keeperCtl.destroy(); } catch (e) {} keeperCtl = null; } if (localMatch) localMatch.onKick(report); return; }
   const goal = report.result === 'goal';
   so.shots.push(goal); so.i++; if (goal) { so.goals++; so.points += report.points || 0; }
   if (so.opp) {   // the computer opponent takes his attempt right after yours (simulated, shown as a banner)
@@ -25281,6 +25296,7 @@ function soAfterRound() {
 }
 function soFinish() {
   const fin = so; so = null;
+  if (keeperCtl) { try { keeperCtl.destroy(); } catch (e) {} keeperCtl = null; }
   const result = { you: { goals: fin.goals, points: fin.points }, opp: fin.opp ? { goals: fin.opp.goals, name: fin.opp.name } : null,
                    won: fin.opp ? fin.goals > fin.opp.goals : null, sd: fin.sd, shots: fin.shots };
   let best = 0; try { best = +localStorage.getItem('gfso.best') || 0; } catch (e) {}
@@ -25301,6 +25317,7 @@ function soFinish() {
 function soHud() {
   const on = !!(so && so.phase && cfg && cfg.mode === 'shootout' && (mode === 'kick'));
   soEl.className = on ? 'on' + (so.left < 3 ? ' low' : '') : '';
+  if (keeperCtl) keeperCtl.show(!!(cfg && cfg.humanKeeper && (mode === 'kick' || mode === 'flight' || mode === 'result') && !overlay.classList.contains('on')));
   soPad.className = on && isTouch ? 'on' : '';
   soSprint.textContent = lang === 'ar' ? 'جري سريع' : 'Sprint';
   if (on) soEl.textContent = so.left.toFixed(1);
@@ -25364,7 +25381,7 @@ function syncCup() {
 // local pass-and-play (local-match.js, Salah 2026-12-15): same 5 spots for all, no gear/extras, then results
 const localMatch = window.GFLocalMatch ? GFLocalMatch.create({
   lang: () => lang,
-  play: (c) => c.type === 'shootout' ? (so = soNew({ local: true, attempts: 1 }), startKick({ ballPos: { x: SO_START.x, y: R, z: SO_START.z }, keeperDifficulty: c.keeperDifficulty, mode: 'shootout', round: 'school', gear: [], extras: {}, style: 'classic', hint: c.hint, localPlayer: c.player }))
+  play: (c) => c.type === 'shootout' ? (so = soNew({ local: true, attempts: 1 }), startKick({ ballPos: { x: SO_START.x, y: R, z: SO_START.z }, keeperDifficulty: c.keeperDifficulty, mode: 'shootout', round: 'school', gear: [], extras: {}, style: 'classic', hint: c.hint + (c.humanKeeper ? ' · 🧤 ' + c.humanKeeper : ''), localPlayer: c.player, humanKeeper: c.humanKeeper || null }))
     : startKick({ ballPos: { x: c.ballPos.x, y: R, z: c.ballPos.z }, keeperDifficulty: c.keeperDifficulty, wallType: 'mannequin',
                            mode: 'local', round: 'school', gear: [], extras: {}, style: 'classic', hint: c.hint, localPlayer: c.player }),
   trophy: (o) => showTrophy(Object.assign({}, o, { onDone: () => { mode = 'menu'; overlay.classList.add('on'); if (o.onDone) o.onDone(); } })),
