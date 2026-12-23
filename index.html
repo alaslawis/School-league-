@@ -3734,6 +3734,98 @@ window.GFKeeper = { Goalkeeper, DIFFICULTY, PERSONALITIES, SO_PERSONALITIES };
 })();
 
 </script>
+<script>/* goalkeeper/web/keeper-controls.js */
+// Phone controls for a person in goal (American penalties, friends match on ONE phone).
+// The keeper player sits opposite the attacker, so this panel fills the TOP half of the screen turned 180 degrees.
+// From the keeper player's own view: stick on the left (move: across = along the goal line, up = come out),
+// pushed past 85% = sprint; on the right: dive LEFT, LOW (at the feet / spread block) and dive RIGHT buttons.
+// Classic script: window.GFKeeperControls.create({ keeper, root, lang }) -> { show(bool), destroy(), state }
+(function () {
+  'use strict';
+  var TXT = { en: { left: 'DIVE', right: 'DIVE', low: 'DOWN', hint: 'KEEPER' }, ar: { left: 'ارتماء', right: 'ارتماء', low: 'انزل', hint: 'الحارس' } };
+
+  function create(opts) {
+    var keeper = opts.keeper, root = opts.root || document.body, T = TXT[opts.lang] || TXT.en, rtl = opts.lang === 'ar';
+    var state = { moveX: 0, moveZ: 0, dive: null, rush: false }, diveUntil = 0, raf = 0, alive = true;
+
+    var panel = document.createElement('div');
+    panel.className = 'gf-kc';
+    panel.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:50%;transform:rotate(180deg);z-index:40;touch-action:none;' +
+      'user-select:none;-webkit-user-select:none;pointer-events:none;font-family:system-ui,sans-serif;';
+    // a faint line so both players see where the halves meet
+    var edge = document.createElement('div');
+    edge.style.cssText = 'position:absolute;left:8%;right:8%;top:0;height:2px;background:rgba(255,255,255,0.25);';
+    panel.appendChild(edge);
+    var tag = document.createElement('div');
+    tag.textContent = T.hint;
+    tag.style.cssText = 'position:absolute;left:50%;bottom:10px;transform:translateX(-50%);color:#fff;opacity:.7;font-weight:800;font-size:13px;letter-spacing:2px;';
+    panel.appendChild(tag);
+
+    // stick (bottom-left from the keeper player's view)
+    var R = 56;
+    var base = document.createElement('div');
+    base.style.cssText = 'position:absolute;left:24px;bottom:22px;width:' + 2 * R + 'px;height:' + 2 * R + 'px;border-radius:50%;' +
+      'background:rgba(0,0,0,.28);border:2px solid rgba(255,255,255,.45);pointer-events:auto;';
+    var knob = document.createElement('div');
+    knob.style.cssText = 'position:absolute;left:' + (R - 24) + 'px;top:' + (R - 24) + 'px;width:48px;height:48px;border-radius:50%;' +
+      'background:rgba(255,200,61,.9);box-shadow:0 2px 6px rgba(0,0,0,.4);';
+    base.appendChild(knob); panel.appendChild(base);
+    var stickId = null, cx = 0, cy = 0;
+    function stickAt(e) {
+      // screen deltas, turned back by the 180 degree rotation into the keeper player's own view
+      var dx = -(e.clientX - cx), dy = -(e.clientY - cy), L = Math.hypot(dx, dy), k = L > R ? R / L : 1;
+      dx *= k; dy *= k;
+      knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+      state.moveX = dx / R; state.moveZ = -dy / R;          // up on his screen = come out toward the ball
+      state.rush = L > R * 0.85;
+    }
+    base.addEventListener('pointerdown', function (e) {
+      var r = base.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2;
+      stickId = e.pointerId; base.setPointerCapture(e.pointerId); stickAt(e); e.preventDefault();
+    });
+    base.addEventListener('pointermove', function (e) { if (e.pointerId === stickId) stickAt(e); });
+    function stickUp(e) { if (e.pointerId !== stickId) return; stickId = null; state.moveX = state.moveZ = 0; state.rush = false; knob.style.transform = ''; }
+    base.addEventListener('pointerup', stickUp); base.addEventListener('pointercancel', stickUp);
+
+    // dive buttons (bottom-right from his view): LEFT, DOWN, RIGHT in his left-to-right order
+    var pad = document.createElement('div');
+    pad.style.cssText = 'position:absolute;right:18px;bottom:20px;display:flex;gap:10px;align-items:flex-end;direction:ltr;pointer-events:auto;';
+    function btn(id, label, arrow, big) {
+      var b = document.createElement('div');
+      b.innerHTML = '<div style="font-size:22px;line-height:1">' + arrow + '</div><div style="font-size:11px;font-weight:800;margin-top:2px">' + label + '</div>';
+      b.style.cssText = 'width:' + (big ? 74 : 66) + 'px;height:' + (big ? 74 : 66) + 'px;border-radius:50%;display:flex;flex-direction:column;' +
+        'align-items:center;justify-content:center;color:#fff;background:rgba(20,110,60,.85);border:2px solid rgba(255,255,255,.6);' +
+        'box-shadow:0 3px 8px rgba(0,0,0,.35);' + (rtl ? 'direction:rtl;' : '');
+      b.addEventListener('pointerdown', function (e) {
+        state.dive = id; diveUntil = performance.now() + 150; b.style.background = 'rgba(255,200,61,.95)';
+        setTimeout(function () { b.style.background = 'rgba(20,110,60,.85)'; }, 160); e.preventDefault();
+      });
+      pad.appendChild(b);
+    }
+    btn('left', T.left, '&#8592;', false); btn('low', T.low, '&#8595;', true); btn('right', T.right, '&#8594;', false);
+    panel.appendChild(pad);
+    root.appendChild(panel);
+
+    if (keeper && keeper.setHuman) keeper.setHuman(true);
+    function tick() {
+      if (!alive) return;
+      if (state.dive && performance.now() > diveUntil) state.dive = null;   // a tap counts for ~0.15 s
+      if (keeper && keeper.humanInput) keeper.humanInput(state);
+      raf = requestAnimationFrame(tick);
+    }
+    raf = requestAnimationFrame(tick);
+
+    return {
+      state: state,
+      show: function (on) { panel.style.display = on ? '' : 'none'; },
+      destroy: function () { alive = false; cancelAnimationFrame(raf); if (panel.parentNode) panel.parentNode.removeChild(panel); if (keeper && keeper.setHuman) keeper.setHuman(false); },
+    };
+  }
+
+  window.GFKeeperControls = { create: create };
+})();
+
+</script>
 <script>/* prototype/vendor/GLTFLoader.js */
 /* three.js r149 GLTFLoader (MIT), converted to a classic script: sets THREE.GLTFLoader. Load after three.min.js. */
 (function () {
@@ -19267,6 +19359,143 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
     ]
    }
   }
+ },
+ "shootout": {
+  "note": "Salah 2026-12-23: American penalties. Story tiebreak: tie on goals for 1st in final/cfinal/event (national if no final) -> shootout vs that rival via opts.onShootoutMatch. Text-only dialogue (no voice). Names invented. Contract: opts.onShootout payload (story:true) / result {you:{goals,points},opp:{goals},won,sd}. skill 0..1.",
+  "attempts": 5,
+  "tieDialogue": [
+   {
+    "speaker": "presenter",
+    "en": "Level on goals at the top! The title will be settled by American penalties: {name} against {rival}.",
+    "ar": "\u062a\u0639\u0627\u062f\u0644 \u0628\u0627\u0644\u0623\u0647\u062f\u0627\u0641 \u0639\u0644\u0649 \u0627\u0644\u0635\u062f\u0627\u0631\u0629! \u0627\u0644\u0644\u0642\u0628 \u0628\u064a\u062a\u062d\u0633\u0645 \u0628\u0631\u0643\u0644\u0627\u062a \u0627\u0644\u062a\u0631\u062c\u064a\u062d \u0627\u0644\u0623\u0645\u0631\u064a\u0643\u064a\u0629: {name} \u0636\u062f {rival}."
+   },
+   {
+    "speaker": "coach",
+    "en": "Eight seconds, the ball at your feet, and only the keeper in front of you. Stay calm and pick your moment.",
+    "ar": "\u062b\u0645\u0627\u0646 \u062b\u0648\u0627\u0646\u064a\u060c \u0648\u0627\u0644\u0643\u0648\u0631\u0629 \u0639\u0646\u062f \u0631\u062c\u0644\u0643\u060c \u0648\u0645\u0627 \u0642\u062f\u0627\u0645\u0643 \u0625\u0644\u0627 \u0627\u0644\u062d\u0627\u0631\u0633. \u062e\u0644\u0643 \u0647\u0627\u062f\u064a \u0648\u0627\u062e\u062a\u0627\u0631 \u0644\u062d\u0638\u062a\u0643."
+   }
+  ],
+  "won": {
+   "en": "Won on American penalties against {rival} ({h}-{o})",
+   "ar": "\u0641\u0627\u0632 \u0628\u0631\u0643\u0644\u0627\u062a \u0627\u0644\u062a\u0631\u062c\u064a\u062d \u0627\u0644\u0623\u0645\u0631\u064a\u0643\u064a\u0629 \u0636\u062f {rival} ({h}-{o})"
+  },
+  "lost": {
+   "en": "Lost on American penalties to {rival} ({h}-{o})",
+   "ar": "\u062e\u0633\u0631 \u0628\u0631\u0643\u0644\u0627\u062a \u0627\u0644\u062a\u0631\u062c\u064a\u062d \u0627\u0644\u0623\u0645\u0631\u064a\u0643\u064a\u0629 \u0623\u0645\u0627\u0645 {rival} ({h}-{o})"
+  },
+  "opponents": [
+   {
+    "id": "rakan",
+    "name": {
+     "en": "Rakan",
+     "ar": "\u0631\u0627\u0643\u0627\u0646"
+    },
+    "skill": 0.3
+   },
+   {
+    "id": "ziyad",
+    "name": {
+     "en": "Ziyad",
+     "ar": "\u0632\u064a\u0627\u062f"
+    },
+    "skill": 0.3
+   },
+   {
+    "id": "nayef",
+    "name": {
+     "en": "Nayef",
+     "ar": "\u0646\u0627\u064a\u0641"
+    },
+    "skill": 0.45
+   },
+   {
+    "id": "hamdan",
+    "name": {
+     "en": "Hamdan",
+     "ar": "\u062d\u0645\u062f\u0627\u0646"
+    },
+    "skill": 0.45
+   },
+   {
+    "id": "mishal",
+    "name": {
+     "en": "Mishal",
+     "ar": "\u0645\u0634\u0639\u0644"
+    },
+    "skill": 0.6
+   },
+   {
+    "id": "fares",
+    "name": {
+     "en": "Fares",
+     "ar": "\u0641\u0627\u0631\u0633"
+    },
+    "skill": 0.6
+   },
+   {
+    "id": "turki",
+    "name": {
+     "en": "Turki",
+     "ar": "\u062a\u0631\u0643\u064a"
+    },
+    "skill": 0.75
+   },
+   {
+    "id": "sultan",
+    "name": {
+     "en": "Sultan",
+     "ar": "\u0633\u0644\u0637\u0627\u0646"
+    },
+    "skill": 0.75
+   },
+   {
+    "id": "jassem",
+    "name": {
+     "en": "Jassem",
+     "ar": "\u062c\u0627\u0633\u0645"
+    },
+    "skill": 0.9
+   },
+   {
+    "id": "dhafer",
+    "name": {
+     "en": "Dhafer",
+     "ar": "\u0638\u0627\u0641\u0631"
+    },
+    "skill": 0.9
+   }
+  ],
+  "dailyPrizes": {
+   "note": "Daily challenge coins, sized under the 2-day online cup (4000/2000/1000/300/50) and the shop (celebrations 400-2000, brands 1200-2600).",
+   "rank": [
+    {
+     "from": 1,
+     "to": 1,
+     "coins": 600
+    },
+    {
+     "from": 2,
+     "to": 2,
+     "coins": 400
+    },
+    {
+     "from": 3,
+     "to": 3,
+     "coins": 250
+    },
+    {
+     "from": 4,
+     "to": 10,
+     "coins": 120
+    },
+    {
+     "from": 11,
+     "to": 999999,
+     "coins": 40
+    }
+   ],
+   "completion": 30
+  }
  }
 };
   // Realistic portraits (Higgsfield Soul 2), 104 px JPEG data URIs keyed by character id; hero = the player.
@@ -19290,6 +19519,7 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
       backupCode: 'Backup code', backupKeep: 'Keep this code. Paste it on any device to get your progress back.', copy: 'Copy', copied: 'Copied', restoreCode: 'Restore from code', restore: 'Restore', restoreConfirm: 'This replaces all saves on this device. Restore?', restoreBad: 'This code is not valid.', cloudOn: 'Saved to your account \u2601\ufe0f', cloudOff: 'Not signed in: use the backup code', cloudChecking: 'Checking your account save\u2026',
       playerGroup: 'Player', playerGroupSub: 'Shop, edit player, achievements', createPlayer: 'Create your player',
       playGroup: 'Play', playGroupSub: 'Walk the field, competition, training', multiGroup: 'Multiplayer', multiGroupSub: 'Local match, online cup, seasons', competition: 'Competition', trainingGroup: 'Training', noEvent: 'No season event right now', needProfile: 'Create your player first',
+      eventWin: 'Cup winner!', eventTop3: 'A prize place!',
       shootout: 'American penalties', shootoutSub: 'Run with the ball, 8 seconds to score',
       localMatch: 'Local multiplayer', localMatchSub: 'Pass the phone, 5 shots each',
       trainGo: 'Train', freePractice: 'Free practice', freePracticeSub: 'Pick any keeper, no coins',
@@ -19359,6 +19589,7 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
       backupCode: '\u0643\u0648\u062f \u0627\u0644\u0646\u0633\u062e\u0629 \u0627\u0644\u0627\u062d\u062a\u064a\u0627\u0637\u064a\u0629', backupKeep: '\u0627\u062d\u062a\u0641\u0638 \u0628\u0647\u0627\u0644\u0643\u0648\u062f. \u0627\u0644\u0635\u0642\u0647 \u0641\u064a \u0623\u064a \u062c\u0647\u0627\u0632 \u0648\u062a\u0631\u062c\u0639 \u0644\u0643 \u0643\u0644 \u062a\u0642\u062f\u0645\u0643.', copy: '\u0646\u0633\u062e', copied: '\u062a\u0645 \u0627\u0644\u0646\u0633\u062e', restoreCode: '\u0627\u0633\u062a\u0631\u062c\u0627\u0639 \u0645\u0646 \u0643\u0648\u062f', restore: '\u0627\u0633\u062a\u0631\u062c\u0627\u0639', restoreConfirm: '\u0647\u0630\u0627 \u0628\u064a\u0633\u062a\u0628\u062f\u0644 \u0643\u0644 \u0627\u0644\u062d\u0641\u0638 \u0641\u064a \u0647\u0627\u0644\u062c\u0647\u0627\u0632. \u062a\u0628\u064a \u062a\u0633\u062a\u0631\u062c\u0639\u061f', restoreBad: '\u0627\u0644\u0643\u0648\u062f \u063a\u064a\u0631 \u0635\u062d\u064a\u062d.', cloudOn: '\u0645\u062d\u0641\u0648\u0638 \u0641\u064a \u062d\u0633\u0627\u0628\u0643 \u2601\ufe0f', cloudOff: '\u0645\u0648 \u0645\u0633\u062c\u0644 \u062f\u062e\u0648\u0644: \u0627\u0633\u062a\u062e\u062f\u0645 \u0643\u0648\u062f \u0627\u0644\u0646\u0633\u062e\u0629 \u0627\u0644\u0627\u062d\u062a\u064a\u0627\u0637\u064a\u0629', cloudChecking: '\u0646\u062a\u0623\u0643\u062f \u0645\u0646 \u0627\u0644\u062d\u0641\u0638 \u0641\u064a \u062d\u0633\u0627\u0628\u0643\u2026',
       playerGroup: '\u062e\u0635\u0627\u0626\u0635 \u0627\u0644\u0644\u0627\u0639\u0628', playerGroupSub: '\u0627\u0644\u0645\u062a\u062c\u0631\u060c \u062a\u0639\u062f\u064a\u0644 \u0627\u0644\u0644\u0627\u0639\u0628\u060c \u0627\u0644\u0625\u0646\u062c\u0627\u0632\u0627\u062a', createPlayer: '\u0633\u0648\u0651 \u0644\u0627\u0639\u0628\u0643',
       playGroup: '\u0627\u0644\u0644\u0639\u0628', playGroupSub: '\u062a\u0645\u0634\u0651\u0649 \u0628\u0627\u0644\u0645\u0644\u0639\u0628\u060c \u0627\u0644\u0645\u0646\u0627\u0641\u0633\u0629\u060c \u0627\u0644\u062a\u0645\u0631\u064a\u0646', multiGroup: '\u0645\u062a\u0639\u062f\u062f \u0627\u0644\u0644\u0627\u0639\u0628\u064a\u0646', multiGroupSub: '\u0644\u0627\u0639\u0628\u064a\u0646 \u0645\u062d\u0644\u064a\u064a\u0646\u060c \u0627\u0644\u0643\u0623\u0633 \u0623\u0648\u0646\u0644\u0627\u064a\u0646\u060c \u0627\u0644\u0645\u0648\u0627\u0633\u0645', competition: '\u0627\u0644\u0645\u0646\u0627\u0641\u0633\u0629', trainingGroup: '\u0627\u0644\u062a\u0645\u0631\u064a\u0646', noEvent: '\u0645\u0627 \u0641\u064a \u0645\u0648\u0633\u0645 \u062d\u0627\u0644\u064a\u0627\u064b', needProfile: '\u0633\u0648\u0651 \u0644\u0627\u0639\u0628\u0643 \u0623\u0648\u0644',
+      eventWin: '\u0628\u0637\u0644 \u0627\u0644\u0643\u0623\u0633!', eventTop3: '\u0645\u0631\u0643\u0632 \u0628\u062c\u0627\u0626\u0632\u0629!',
       shootout: '\u0631\u0643\u0644\u0627\u062a \u0627\u0644\u062a\u0631\u062c\u064a\u062d \u0627\u0644\u0623\u0645\u0631\u064a\u0643\u064a\u0629', shootoutSub: '\u0627\u0631\u0643\u0636 \u0628\u0627\u0644\u0643\u0631\u0629 \u0648\u0633\u062c\u0651\u0644 \u062e\u0644\u0627\u0644 8 \u062b\u0648\u0627\u0646\u064d',
       localMatch: '\u0644\u0627\u0639\u0628\u064a\u0646 \u0645\u062d\u0644\u064a\u064a\u0646', localMatchSub: '\u0645\u0631\u0651\u0631 \u0627\u0644\u062c\u0648\u0627\u0644\u060c 5 \u062a\u0633\u062f\u064a\u062f\u0627\u062a \u0644\u0643\u0644 \u0644\u0627\u0639\u0628',
       trainGo: '\u062a\u0645\u0631\u0651\u0646', freePractice: '\u062a\u0645\u0631\u064a\u0646 \u062d\u0631', freePracticeSub: '\u0627\u062e\u062a\u0627\u0631 \u0623\u064a \u062d\u0627\u0631\u0633\u060c \u0628\u062f\u0648\u0646 \u0631\u0635\u064a\u062f',
@@ -19825,7 +20056,7 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
     function speak(line) {
       stopSpeech();
       try {
-        if (!S.voice || !line || !line.speaker || typeof line.en !== 'string' || !window.Audio) return;
+        if (!S.voice || !line || line.noVoice || !line.speaker || typeof line.en !== 'string' || !window.Audio) return;
         var base = window.GF_AUDIO_BASE || 'audio/';
         var a = new Audio(base + 'story/' + S.lang + '/' + voiceKey(line) + '.mp3');
         a.volume = S.voiceVol;
@@ -20979,6 +21210,7 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
       rows.sort(function (a, b) {
         if (b.goals !== a.goals) return b.goals - a.goals;
         if (b.points !== a.points) return b.points - a.points;
+        if ((a.so || 0) !== (b.so || 0)) return (b.so || 0) - (a.so || 0);   // American-penalties tiebreak decided it
         if (a.isHero !== b.isHero) return (R.rc.heroWinsTies !== false) === a.isHero ? -1 : 1; // class round: ties go to the hero
         return (a.tie || 0) - (b.tie || 0);
       });
@@ -21128,6 +21360,52 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
         catch (e) { console.error(e); done(); }
       });
     }
+    // ---- American-penalties tiebreak (Salah 2026-12-23): a tie on goals for 1st in a title round is settled by a shootout
+    // against that rival. main.js runs it via opts.onShootout({opponent, attempts, keeper, personality, onDone(result)}) (CONTRACT 'Shootout v2').
+    var SO = DATA.shootout || {};
+    var SO_ROUNDS = { final: 1, cfinal: 1, event: 1 };
+    function soTieRival(rc) {
+      var R = S.round;
+      if (!SO_ROUNDS[rc.id] && !(rc.id === 'national' && !CAMP.final)) return null;
+      var top = Math.max.apply(null, [R.hero.goals].concat(R.opps.map(function (o) { return o.goals; })));
+      if (R.hero.goals !== top) return null;
+      var tied = R.opps.filter(function (o) { return o.goals === top; });
+      if (!tied.length) return null;
+      tied.sort(function (a, b) { return b.points - a.points; });
+      return tied[0];
+    }
+    function shootoutTiebreak(gen, rc) {
+      return new Promise(function (resolve) {
+        var R = S.round, rival = typeof opts.onShootout === 'function' ? soTieRival(rc) : null;
+        if (!rival) { resolve(); return; }
+        var lines = (SO.tieDialogue || []).map(function (ln) { var o = {}; Object.keys(ln).forEach(function (k) { o[k] = ln[k]; }); o.noVoice = true; return o; });
+        S.tok = Object.assign({}, S.tok || {}, { rival: L(rival.name) });
+        dialogue(lines, gen).then(function () {
+          if (gen !== S.gen) return;
+          var finished = false;
+          function done(res) {
+            if (finished || gen !== S.gen) return; finished = true;
+            res = res || {};
+            var won = !!res.won, you = res.you || {}, opp = res.opp || {};
+            R.hero.so = won ? 2 : 1; rival.so = won ? 1 : 2;
+            R.soResult = { rival: rival.name, won: won, heroGoals: you.goals | 0, oppGoals: opp.goals | 0, sd: !!res.sd };
+            root.classList.add('on');
+            resolve();
+          }
+          stopSpeech(); clear(); S.redraw = function () { clear(); };
+          var pf = profile();
+          try {
+            var title = rc.id === 'final' || rc.id === 'cfinal';
+            var pers = ['rusher', 'calm', 'ground'][hashStr(rc.id + (rc.grade || '') + rival.id) % 3];
+            opts.onShootout({ story: true, round: rc.id, grade: rc.grade, label: L(rc.label), lang: S.lang,
+              opponent: { id: rival.id, name: rival.name, tag: rival.tag || null, skill: title ? 0.75 : 0.6 }, personality: pers,
+              hero: { name: heroName(), appearance: pf.appearance, style: pf.style, gear: gearItems(), extras: kickExtras() },
+              keeper: roundKeeper(rc), weather: rc.weather || null, venueName: venueName({ mode: 'round' }),
+              attempts: SO.attempts || 5, onDone: done });
+          } catch (e) { console.error(e); finished = true; resolve(); }
+        });
+      });
+    }
     async function runRound(gen, withIntroLine, rc, list, heroTag) {
       rc = rc || DATA.round;
       S.round = buildRound(Date.now(), rc, list);
@@ -21168,6 +21446,8 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
         else showToast(rep.result, pickBark(barkKind(rep.result, rep), R.rng));
         await skippableSleep(BARK_MS);
       }
+      if (gen !== S.gen) return;
+      await shootoutTiebreak(gen, rc);
       if (gen !== S.gen) return;
       await showLeaderboard(gen);
       if (gen !== S.gen) return;
@@ -21575,7 +21855,8 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
           root.appendChild(el('div', { class: 'gfs-shade' }, [
             el('div', { class: 'gfs-panel' }, [
               el('h2', { class: 'gfs-h2', text: L(S.round.rc.label) + ' \u00b7 ' + t().standings }),
-              el('div', { class: 'gfs-big', text: (t().place[place - 1] || String(place)) + ' \u2014 ' + (q ? (S.round.rc.id === 'final' ? (place === 1 ? t().champion : t().medal) : S.round.rc.id === 'national' ? (CAMP.final ? L(CAMP.final.label) : place === 1 ? t().champion : t().medal) : S.round.rc.id === 'cfinal' ? L(place === 1 ? CC.champion : CC.medal) : (t().qualifiedFor[S.round.rc.id] || (CC.qualified[S.round.rc.id] && L(CC.qualified[S.round.rc.id])) || t().youQualified)) : t().youOut) }),
+              S.round.soResult ? el('p', { class: 'gfs-sub', 'data-so': 'result', text: fmt(L(S.round.soResult.won ? SO.won : SO.lost)).replace('{rival}', L(S.round.soResult.rival)).replace('{h}', S.round.soResult.heroGoals).replace('{o}', S.round.soResult.oppGoals) }) : null,
+              el('div', { class: 'gfs-big', text: (t().place[place - 1] || String(place)) + ' \u2014 ' + (q ? (S.round.rc.id === 'final' ? (place === 1 ? t().champion : t().medal) : S.round.rc.id === 'national' ? (CAMP.final ? L(CAMP.final.label) : place === 1 ? t().champion : t().medal) : S.round.rc.id === 'cfinal' ? L(place === 1 ? CC.champion : CC.medal) : S.round.rc.id === 'event' ? (place === 1 ? t().eventWin : t().eventTop3) : (t().qualifiedFor[S.round.rc.id] || (CC.qualified[S.round.rc.id] && L(CC.qualified[S.round.rc.id])) || t().youQualified)) : t().youOut) }),
               standingsTable(false),
               el('p', { class: 'gfs-sub', text: t().qualified }),
               el('div', { class: 'gfs-row' }, [
@@ -21716,10 +21997,12 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
     }
 
     // ---- teammates: 6 classmates of the hero's school, pick up to 2
+    var CAST_NAMES = { Talal: 1, Bader: 1, Fahad: 1, Yousef: 1, Majed: 1, Mishari: 1, Saud: 1 };
+    function notCast(n) { return n && n.en !== heroName() && !CAST_NAMES[n.en]; }
     function skillById(id) { return findById(TM.skills, id); }
     function mateCandidates() {
       var pf = profile(), rng = makeRng(hashStr('mates|' + (pf.school || '') + '|' + (pf.governorate || '')));
-      var pool = (CAMP.namePool || []).filter(function (n) { return n.en !== heroName() && n.en !== 'Talal' && n.en !== 'Bader'; });
+      var pool = (CAMP.namePool || []).filter(notCast);
       for (var j = pool.length - 1; j > 0; j--) { var r = Math.floor(rng() * (j + 1)); var tmp = pool[j]; pool[j] = pool[r]; pool[r] = tmp; }
       var order = ['screen', 'rebound', 'decoy', 'rebound', 'screen', 'decoy'];
       return pool.slice(0, 6).map(function (n, i) { return { id: 'm' + i + '-' + n.en.toLowerCase(), name: n, skill: order[i] }; });
@@ -21897,7 +22180,7 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
         weather: (w.night || w.rain) ? { night: !!w.night, rain: !!w.rain, windX: 0, windZ: 0 } : null };
       applyStep(rc, currentStepKey(), 'event' + ev.id);
       var rng = makeRng(hashStr(eventKey(ev) + heroName()));
-      var names = (CAMP.namePool || []).slice(), list = [];
+      var names = (CAMP.namePool || []).filter(notCast), list = [];
       for (var j = names.length - 1; j > 0; j--) { var r = Math.floor(rng() * (j + 1)); var tmp = names[j]; names[j] = names[r]; names[r] = tmp; }
       var schools = []; PROF.governorates.forEach(function (g) { g.schools.forEach(function (s) { schools.push(s); }); });
       for (var i = 0; i < (cup.opponents || 8); i++) {
@@ -22125,7 +22408,9 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
         var pl = paidLeft();
         return { spot: t().hubSpot + (pl > 0 ? ' \u00b7 ' + pl + ' \ud83e\ude99' : ''), spotPaidLeft: pl, board: board, boardSub: cupOpen() ? (S.cupStatus || '') : (onOnlineCup ? t().onlineCup + ': ' + t().comingSoon : ''), shop: L(SHOP.title) + ' \u00b7 ' + coins() + ' ' + t().coins, lang: S.lang };
       },
-      back: function () { return goBack(); },   // Android/hardware back: true if a story screen went back
+      back: function () { return goBack(); },
+      shootoutOpponents: function () { return (SO.opponents || []).map(function (o) { return { id: o.id, name: { en: o.name.en, ar: o.name.ar }, skill: o.skill }; }); },
+      dailyPrizes: function () { return SO.dailyPrizes || null; },   // Android/hardware back: true if a story screen went back
       destroy: function () { document.removeEventListener('keydown', onEscKey); S.gen++; S.pending = null; clear(); root.classList.remove('gfs-root'); }
     };
 
@@ -23480,10 +23765,14 @@ window.GFStudioVideo='data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZj
       won: function (p, c) { return 'حصلت على المركز ' + p + ' في البطولة الماضية: +' + c + ' عملة!'; }, you: 'أنت', pts: 'نقطة' }
   };
 
+  // kind 'so' (Salah 2026-12-23): American penalties cup on the own server only; cids 'a0','a1'..; config gf.config 'cup_so' (no epoch = Coming soon)
+  var SO_TXT = { en: { title: 'Penalties online cup', join: 'Join (5 attempts, one try)', cont: 'Continue my attempts', shot: 'Attempt' },
+                 ar: { title: 'بطولة ركلات الترجيح الأونلاين', join: 'شارك (5 محاولات، فرصة واحدة)', cont: 'أكمل محاولاتي', shot: 'المحاولة' } };
   function create(o) {
     var lang = typeof o.lang === 'function' ? o.lang : function () { return 'en'; };
-    var t = function (k) { return (TXT[lang()] || TXT.en)[k]; };
-    var C = Object.assign({}, DEF), srv = null, db = null, uid = null, ready = null, mine = null, unsub = null, rows = [], root = null, timer = 0;
+    var KIND = o.kind === 'so' ? 'so' : 'fk', PRE = KIND === 'so' ? 'a' : 'c';
+    var t = function (k) { var so = KIND === 'so' && (SO_TXT[lang()] || SO_TXT.en)[k]; return so || (TXT[lang()] || TXT.en)[k]; };
+    var C = Object.assign({}, DEF, KIND === 'so' ? { epoch: null, count: 0 } : {}), srv = null, db = null, uid = null, ready = null, mine = null, unsub = null, rows = [], root = null, timer = 0;
 
     function init() {
       if (ready) return ready;
@@ -23491,12 +23780,13 @@ window.GFStudioVideo='data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZj
         try {
           if (window.GFServer && (await GFServer.ready)) {   // own server (Salah 2026-12-18): open to everyone with an account
             await GFServer.signed;
-            try { var cc = await GFServer.rpc('gf_cup_config'); if (cc) Object.assign(C, cc); } catch (e) {}
+            try { var cc = KIND === 'so' ? await GFServer.rpc('gf_cup_config2', { p_kind: 'so' }) : await GFServer.rpc('gf_cup_config'); if (cc) Object.assign(C, cc); } catch (e) {}
             if (!GFServer.active) return false;
             srv = GFServer; uid = 'me'; db = SRVDB;
             var sc = sched(); mine = sc.cid ? await srvMine(sc.cid) : null;
             return true;
           }
+          if (KIND === 'so') return false;   // the penalties cup lives on the own server only
           if (!window.claude || !claude.use) return false;
           db = null; var user = null;
           try { db = await claude.use('db'); } catch (e) { db = null; }
@@ -23524,9 +23814,9 @@ window.GFStudioVideo='data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZj
       var opensAt = e + k * cyc, closesAt = opensAt + openMs;
       if (now >= closesAt) { k++; opensAt += cyc; closesAt += cyc; }
       // config.count: how many cups to run (Salah starts each one himself); after the last closes -> 'soon' again, prizes still paid
-      if (C.count > 0 && k >= C.count) return { k: k, cid: null, phase: 'soon', prev: 'c' + (C.count - 1) };
-      return { k: k, cid: 'c' + k, phase: now < opensAt ? 'announce' : 'open', opensAt: opensAt, closesAt: closesAt,
-               prev: k > 0 ? 'c' + (k - 1) : null };
+      if (C.count > 0 && k >= C.count) return { k: k, cid: null, phase: 'soon', prev: PRE + (C.count - 1) };
+      return { k: k, cid: PRE + k, phase: now < opensAt ? 'announce' : 'open', opensAt: opensAt, closesAt: closesAt,
+               prev: k > 0 ? PRE + (k - 1) : null };
     }
     function left(ms) {
       ms = Math.max(0, ms); var d = Math.floor(ms / 864e5), h = Math.floor(ms % 864e5 / 36e5), m = Math.floor(ms % 36e5 / 6e4);
@@ -24320,7 +24610,7 @@ function hideBanner() { el.banner.className = ''; }
 function updateHud(ks) {
   const localOn = cfg && (cfg.mode === 'local' || (cfg.mode === 'shootout' && so && so.local)) && localMatch && localMatch.active;
   const soOn = so && cfg && cfg.mode === 'shootout' && !so.local;
-  const ht = localOn ? localMatch.hudText() : soOn ? { left: sot('att')(Math.min(so.i + 1, so.n), so.n), right: so.goals + ' ' + sot('goals') } : story && story.hudText ? story.hudText() : null;
+  const ht = localOn ? localMatch.hudText() : soOn ? { left: so.opp ? soOppText() : sot('att')(Math.min(so.i + 1, so.n), so.n), right: so.opp ? (so.sd ? sot('sd') : sot('att')(Math.min(so.i + 1, so.n), so.n)) : so.goals + ' ' + sot('goals') } : story && story.hudText ? story.hudText() : null;
   el.L.textContent = ht ? (ht.left || ht[0] || '') : '';
   el.R.textContent = ht ? (ht.right || ht[1] || '') : '';
   const playing = mode === 'kick' || mode === 'flight' || mode === 'result' || mode === 'hub' || mode === 'trophy';
@@ -24366,7 +24656,7 @@ function startKick(c) {
   trail.length = 0;
   keeper = new GFKeeper.Goalkeeper({ difficulty: cfg.keeperDifficulty || 'normal', seed: (Math.random() * 1e9) | 0 });
   const isSo = cfg.mode === 'shootout';
-  const setup = isSo ? (keeper.setupShootout ? keeper.setupShootout({ ballPos: { x: bp.x, y: R, z: bp.z } }) : (keeper.setupFreeKick({ x: bp.x, y: R, z: bp.z }), {})) : keeper.setupFreeKick({ x: bp.x, y: R, z: bp.z });
+  const setup = isSo ? (keeper.setupShootout ? keeper.setupShootout({ ballPos: { x: bp.x, y: R, z: bp.z }, personality: cfg.personality || undefined }) : (keeper.setupFreeKick({ x: bp.x, y: R, z: bp.z }), {})) : keeper.setupFreeKick({ x: bp.x, y: R, z: bp.z });
   wall = (!isSo && setup && setup.wall) || { players: [] };
   wall.players.forEach((p) => { p.jump = 0; });
   wall.type = cfg.wallType || wall.type || 'mannequin';   // grade 10: metal mannequins that never jump; later rounds: 'players'
@@ -24401,7 +24691,12 @@ function startKick(c) {
 let lastKickPhase = null;
 
 function onKick(k) {
-  if (so && cfg && cfg.mode === 'shootout') { if (so.phase !== 'run') return; so.phase = 'shot'; if (kick.setShootoutLive) kick.setShootoutLive(false); }
+  let soStyle = null;
+  if (so && cfg && cfg.mode === 'shootout') {
+    if (so.phase !== 'run') return; so.phase = 'shot'; if (kick.setShootoutLive) kick.setShootoutLive(false);
+    const kp = keeper ? keeper.getPose() : null;
+    soStyle = { last: so.left < 1.0, round: !!(kp && (kp.z || 0) > 1.5 && ball.pos.z < (kp.z || 0) + 0.2), keeperZ: kp ? kp.z || 0 : 0 };
+  }
   const soShot = !!(so && cfg && cfg.mode === 'shootout');   // ball thread: no automatic dead-ball wobble on running shots
   if (soShot && k.from) { ball.pos.x = k.from.x; ball.pos.y = k.from.y; ball.pos.z = k.from.z; }
   GFBall.kick(ball, { velocity: k.velocity, spin: k.angularVelocity, knuckle: k.knuckle, autoKnuckle: !soShot });
@@ -24411,7 +24706,7 @@ function onKick(k) {
   const d = k.direction, h = Math.hypot(d.x, d.z) || 1;
   shot = { start: { ...ball.pos }, dir: { x: d.x / h, z: d.z / h }, t: 0, result: null, hitPost: false, hitBar: false,
            hitWall: false, saved: null, crossing: null, knuckle: !!k.knuckle, settle: 0,
-           launchKmh: (k.speed || Math.hypot(k.velocity.x, k.velocity.y, k.velocity.z)) * 3.6 };
+           launchKmh: (k.speed || Math.hypot(k.velocity.x, k.velocity.y, k.velocity.z)) * 3.6, style: soStyle };
   if (window.GFBallSfx) GFBallSfx.play('kick', k.power); else sfx('kick', k.power);
   if (window.GFCommentary) GFCommentary.onKick({ kmh: shot.launchKmh });
   mode = 'flight';
@@ -24438,6 +24733,7 @@ function stepFlight(dt) {
     wall.players.forEach((p) => { p.jump = j; });
   }
   const prevZ = ball.pos.z;
+  if (shot.style && !shot.passedKeeper && keeper) { const kp = keeper.getPose(); if (ball.pos.z <= (kp.z || 0)) { shot.passedKeeper = true; shot.overKeeper = (kp.z || 0) > 1.8 && ball.pos.y > 2.15; } }
   const cols = goalCols.concat(wallColliders());
   const events = GFBall.step(ball, dt, cols);
   for (const e of events) {
@@ -24487,12 +24783,17 @@ function scoreGoal(c) {
   const kmh = shot.launchKmh || (shot.crossSpeed || 0) * 3.6;                          // shot speed off the boot, as on TV
   const speed = Math.round(60 * clamp01((kmh - 70) / 45));                             // up to 60 at 115 km/h (Salah 2026-12-17)
   const parts = { base, bar, post, offPost, keeper: away, speed, kmh: Math.round(kmh), keeperDistance: +kd.toFixed(2) };
-  const total = base + bar + post + offPost + away + speed;
+  // shootout style points (Salah 2026-12-23): beat the keeper on the dribble, chip over him, last second
+  const st = cfg && cfg.mode === 'shootout' && shot.style ? shot.style : null;
+  const sRound = st && st.round ? 60 : 0, sChip = st && shot.overKeeper ? 50 : 0, sLast = st && st.last ? 40 : 0;
+  if (st) Object.assign(parts, { styleRound: sRound, styleChip: sChip, styleLast: sLast });
+  const total = base + bar + post + offPost + away + speed + sRound + sChip + sLast;
   const lines = [
     `${t('ptGoal')} ${base}`,
     `${t('ptBar')} +${bar} · ${t('ptPost')} +${post}` + (offPost ? ` · ${t('ptOffPost')} +${offPost}` : ''),
     `${t('ptKeeper')} +${away} (${kd.toFixed(1)} m) · ${t('ptSpeed')} +${speed} (${Math.round(kmh)} km/h)`,
   ];
+  if (sRound || sChip || sLast) lines.push([sRound ? `${sot('sRound')} +${sRound}` : '', sChip ? `${sot('sChip')} +${sChip}` : '', sLast ? `${sot('sLast')} +${sLast}` : ''].filter(Boolean).join(' · '));
   return { total, parts, lines };
 }
 
@@ -24846,9 +25147,13 @@ function frame(now) {
 const SO_TIME = 8, SO_ATTEMPTS = 5, SO_START = { x: 0, z: 32 };
 const SO_TXT = {
   en: { ready: 'Ready…', go: 'GO!', time: 'Time!', smother: 'Keeper wins the ball!', out: 'Ball out!', att: (i, n) => `Attempt ${i} of ${n}`, goals: 'goals',
-        done: (g, n) => `${g} of ${n} goals`, best: 'Best', newBest: 'New best!', hint: 'Run with the ball and score within 8 seconds' },
+        done: (g, n) => `${g} of ${n} goals`, best: 'Best', newBest: 'New best!', hint: 'Run with the ball and score within 8 seconds',
+        sRound: 'Round the keeper', sChip: 'Over the keeper', sLast: 'Last second', vs: 'vs', scored: 'scores!', missed: 'misses!', sd: 'Sudden death',
+        win: 'You win the shootout!', lose: 'You lose the shootout', oppTurn: (n) => `${n} takes his attempt…` },
   ar: { ready: 'استعد…', go: 'انطلق!', time: 'انتهى الوقت!', smother: 'الحارس أخذ الكرة!', out: 'الكرة خرجت!', att: (i, n) => `المحاولة ${i} من ${n}`, goals: 'أهداف',
-        done: (g, n) => `${g} من ${n} أهداف`, best: 'الأفضل', newBest: 'رقم قياسي جديد!', hint: 'اركض بالكرة وسجّل خلال 8 ثوانٍ' },
+        done: (g, n) => `${g} من ${n} أهداف`, best: 'الأفضل', newBest: 'رقم قياسي جديد!', hint: 'اركض بالكرة وسجّل خلال 8 ثوانٍ',
+        sRound: 'تجاوز الحارس', sChip: 'فوق الحارس', sLast: 'آخر ثانية', vs: 'ضد', scored: 'سجّل!', missed: 'أضاع!', sd: 'الموت المفاجئ',
+        win: 'فزت بركلات الترجيح!', lose: 'خسرت ركلات الترجيح', oppTurn: (n) => `${n} يسدد محاولته…` },
 };
 const sot = (k) => (SO_TXT[lang] || SO_TXT.en)[k];
 let so = null;
@@ -24873,15 +25178,33 @@ const soSprintSet = (on) => (e) => { e.preventDefault(); e.stopPropagation(); so
 soSprint.addEventListener('pointerdown', (e) => { try { soSprint.setPointerCapture(e.pointerId); } catch (er) {} soSprintSet(true)(e); });
 ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => soSprint.addEventListener(ev, soSprintSet(false)));
 soSprint.addEventListener('contextmenu', (e) => e.preventDefault());
-function soNew(o) { return { local: !!o.local, n: o.attempts || SO_ATTEMPTS, i: 0, goals: 0, points: 0, phase: null, t: 0, left: SO_TIME, keeper: o.keeper || 'normal' }; }
+function soNew(o) { return { local: !!o.local, n: o.attempts || SO_ATTEMPTS, i: 0, goals: 0, points: 0, phase: null, t: 0, left: SO_TIME, keeper: o.keeper || 'normal',
+  personality: soPers(o.personality), opp: o.opponent ? { name: soName(o.opponent.name), skill: o.opponent.skill != null ? o.opponent.skill : 0.5, goals: 0, shots: [] } : null,
+  shots: [], sd: 0, onDone: o.onDone || null, daily: o.daily || null, cup: o.cup || null,
+  story: o.story ? { round: o.round, appearance: o.hero && o.hero.appearance, weather: o.weather || null, venueName: o.venueName || null } : null }; }
+// keeper personalities (keeper thread): 'rash' | 'calm' | 'ground'; story says 'rusher' for 'rash'; vs-opponent matches get a random one
+function soPers(p) { if (p === 'rusher') p = 'rash'; if (p) return p;
+  const L = window.GFKeeper && GFKeeper.SO_PERSONALITIES; return L && L.length ? L[Math.floor(Math.random() * L.length)].id : null; }
+function soName(n) { return !n ? '?' : typeof n === 'string' ? n : (n[lang] || n.en || n.ar); }
+const SO_OPP_FALLBACK = [{ en: 'Faisal', ar: 'فيصل' }, { en: 'Rashid', ar: 'راشد' }, { en: 'Omar', ar: 'عمر' }, { en: 'Saad', ar: 'سعد' }, { en: 'Hamza', ar: 'حمزة' }, { en: 'Yaseen', ar: 'ياسين' }];
+function soPickOpponent() {
+  let list = null; try { list = story && story.shootoutOpponents ? story.shootoutOpponents() : null; } catch (e) {}
+  if (!list || !list.length) list = SO_OPP_FALLBACK;
+  const n = list[Math.floor(Math.random() * list.length)];
+  return { name: typeof n === 'string' ? n : (n[lang] || n.en || n.ar), skill: 0.35 + Math.random() * 0.4 };
+}
+function soOppText() { return so && so.opp ? `${sot('vs')} ${so.opp.name}: ${so.goals} - ${so.opp.goals}` + (so.sd ? ' · ' + sot('sd') : '') : ''; }
 function startShootout(o) {
   try { GFGraphics.setHub({ on: false }); } catch (e) {}
+  if (o.opponent === undefined && !o.daily && !o.cup && !o.solo) o = Object.assign({}, o, { opponent: soPickOpponent() });   // Play menu: a match vs a computer opponent
   so = soNew(o);
   soAttempt();
 }
 function soAttempt() {
-  startKick({ ballPos: { x: SO_START.x, y: R, z: SO_START.z }, keeperDifficulty: so.keeper, mode: 'shootout', round: 'school', gear: [], extras: {}, style: 'classic',
-              hint: sot('att')(so.i + 1, so.n) + ' · ' + sot('hint') });
+  const st = so.story || {};
+  startKick({ ballPos: { x: SO_START.x, y: R, z: SO_START.z }, keeperDifficulty: so.keeper, personality: so.personality, mode: 'shootout', round: st.round || (so.opp ? 'governorate' : 'school'), gear: [], extras: {}, style: 'classic',
+              appearance: st.appearance || undefined, weather: st.weather || undefined, venueName: st.venueName || undefined,
+              hint: (so.sd ? sot('sd') : sot('att')(so.i + 1, so.n)) + (so.opp ? ' · ' + soOppText() : ' · ' + sot('hint')) });
 }
 function soBeginAttempt() {
   if (!so) so = soNew({});
@@ -24933,20 +25256,47 @@ function soNext(report) {
   if (!so) return;
   so.phase = null; hideBanner();
   if (so.local) { if (localMatch) localMatch.onKick(report); return; }
-  so.i++; if (report.result === 'goal') { so.goals++; so.points += report.points || 0; }
+  const goal = report.result === 'goal';
+  so.shots.push(goal); so.i++; if (goal) { so.goals++; so.points += report.points || 0; }
+  if (so.opp) {   // the computer opponent takes his attempt right after yours (simulated, shown as a banner)
+    const kl = { easy: 0.12, normal: 0, hard: -0.1, legend: -0.2 }[so.keeper] || 0;
+    const og = Math.random() < Math.max(0.15, Math.min(0.9, 0.3 + 0.45 * so.opp.skill + kl));
+    so.opp.shots.push(og); if (og) so.opp.goals++;
+    showBanner(`${so.opp.name} ${og ? sot('scored') : sot('missed')}`, og ? 'miss' : 'goal', soOppText());
+    setTimeout(() => { hideBanner(); soAfterRound(); }, 1700);
+    return;
+  }
+  soAfterRound();
+}
+function soAfterRound() {
+  if (!so) return;
+  if (so.opp) {
+    const left = Math.max(0, so.n - so.i);
+    if (!so.sd && so.i < so.n && Math.abs(so.goals - so.opp.goals) <= left) { soAttempt(); return; }   // still catchable
+    if (so.goals === so.opp.goals) { so.sd++; soAttempt(); return; }                                    // sudden death: one each until one misses
+    return soFinish();
+  }
   if (so.i < so.n) { soAttempt(); return; }
-  // summary
-  let best = 0; try { best = +localStorage.getItem('gfso.best') || 0; } catch (e) {}
-  const nb = so.goals > best || (so.goals === best && so.points > (+localStorage.getItem('gfso.bestPts') || 0));
-  if (nb) try { localStorage.setItem('gfso.best', String(so.goals)); localStorage.setItem('gfso.bestPts', String(so.points)); } catch (e) {}
-  showBanner(sot('done')(so.goals, so.n) + (nb ? ' · ' + sot('newBest') : ''), so.goals ? 'goal' : 'miss', so.points + ' ' + (lang === 'ar' ? 'نقطة' : 'pts') + ' · ' + sot('best') + ': ' + Math.max(best, so.goals));
+  soFinish();
+}
+function soFinish() {
   const fin = so; so = null;
+  const result = { you: { goals: fin.goals, points: fin.points }, opp: fin.opp ? { goals: fin.opp.goals, name: fin.opp.name } : null,
+                   won: fin.opp ? fin.goals > fin.opp.goals : null, sd: fin.sd, shots: fin.shots };
+  let best = 0; try { best = +localStorage.getItem('gfso.best') || 0; } catch (e) {}
+  const nb = !fin.opp && !fin.daily && !fin.cup && (fin.goals > best || (fin.goals === best && fin.points > (+localStorage.getItem('gfso.bestPts') || 0)));
+  if (nb) try { localStorage.setItem('gfso.best', String(fin.goals)); localStorage.setItem('gfso.bestPts', String(fin.points)); } catch (e) {}
+  const head = fin.opp ? (result.won ? sot('win') : sot('lose')) + ` · ${fin.goals} - ${fin.opp.goals}` : sot('done')(fin.goals, fin.n) + (nb ? ' · ' + sot('newBest') : '');
+  showBanner(head, (fin.opp ? result.won : fin.goals) ? 'goal' : 'miss', fin.points + ' ' + (lang === 'ar' ? 'نقطة' : 'pts') + (fin.opp ? '' : ' · ' + sot('best') + ': ' + Math.max(best, fin.goals)));
+  if (fin.daily && window.GFDaily) try { GFDaily.report(result); } catch (e) {}
   setTimeout(() => {
     hideBanner(); if (window.GFCommentary) try { GFCommentary.stop(); } catch (e) {}
+    if (fin.onDone) { try { fin.onDone(result); } catch (e) { console.error(e); } return; }
+    if (fin.cup && fin.cup.done) { try { fin.cup.done(result); } catch (e) { console.error(e); } return; }
     mode = 'menu'; overlay.classList.add('on');
     if (story && story.showMenu) story.showMenu(); else startShootout({});
   }, 3200);
-  return fin;
+  return result;
 }
 function soHud() {
   const on = !!(so && so.phase && cfg && cfg.mode === 'shootout' && (mode === 'kick'));
@@ -25030,7 +25380,7 @@ const api = {
   onTutorial: (o) => tutGuidedStart(o),
   onOnlineCup: (o) => openOnlineCup(o),
   onLocalMatch: () => openLocalMatch(),
-  onShootout: () => startShootout({}),
+  onShootout: (o) => startShootout(o || {}),
   onTrophy: (o) => showTrophy(o),
   onLang: (l) => { lang = l; try { localStorage.setItem('gf_lang', l); } catch (e) {} },
   sfx,
