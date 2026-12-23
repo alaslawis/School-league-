@@ -412,7 +412,9 @@ html .gfs-mini .gfs-table td:first-child,html .gfs-mini .gfs-table th{white-spac
     ball._net = new Map(); ball._inGoal = false; ball._netTouch = null; ball._prev = null;
   }
 
-  /** opts: {velocity m/s, spin rad/s, knuckle bool, seed int}. */
+  /** opts: {velocity m/s, spin rad/s, knuckle bool, seed int, autoKnuckle bool}.
+   *  knuckle:true forces the wobble; otherwise a low-spin ball above knuckleMinSpeed wobbles on its own (free kicks).
+   *  autoKnuckle:false turns that automatic wobble off (shots on the run, where it reads as random swerve). */
   function kick(ball, opts) {
     ball.vel = vec(opts.velocity);
     ball.spin = vec(opts.spin || opts.angularVelocity);
@@ -420,7 +422,8 @@ html .gfs-mini .gfs-table td:first-child,html .gfs-mini .gfs-table th{white-spac
     ball.inFlight = true; ball.rolling = false;
     ball._net = new Map(); ball._inGoal = false; ball._netTouch = null; ball._prev = null;
     const rnd = mulberry32(opts.seed != null ? opts.seed : (Math.random() * 2 ** 31) | 0);
-    ball.knuckle = { phase: [0.1 + rnd() * 6.18, rnd() * 6.28, rnd() * 6.28], forced: !!opts.knuckle };
+    ball.knuckle = (opts.knuckle || opts.autoKnuckle !== false)
+      ? { phase: [0.1 + rnd() * 6.18, rnd() * 6.28, rnd() * 6.28], forced: !!opts.knuckle } : null;
   }
 
   /** Map raw input to velocity and spin. direction need not be normalised. */
@@ -1906,8 +1909,8 @@ globalThis.GFPlayerKick = { createPlayerKick, GEAR, SURFACES, DEFAULTS, STYLES, 
     chargeTime: 1.0, minSpeed: 12, maxSpeed: 33, sweetSpot: 0.85,
     basePitchDeg: 5, powerPitchDeg: 4, overhitLiftDeg: 9, chipLiftDeg: 9, topDriveDeg: 7,
     maxSide: 55, maxTop: 38, maxSideTotal: 100, spinSpeedPenalty: 0.12,
-    baseErrorDeg: 1.0, runErrorDeg: 1.4, offBodyErrorDeg: 5, overhitErrorDeg: 6, maxAimYaw: 70,
-    ballRadius: 0.11, walkStride: 1.36,
+    baseErrorDeg: 1.0, runErrorDeg: 1.4, offBodyErrorDeg: 1.5, overhitErrorDeg: 6, maxAimYaw: 45, maxTurnToShot: 100,   // accuracy falls off past maxAimYaw from his facing at the press
+    ballRadius: 0.11, walkStride: 1.36, naturalSpin: 13,
     // measured on the kicker model (2026-12-23): the swinging foot is furthest forward at gait 0.90 (right) / 0.40 (left),
     // toes ~0.43 m ahead of his root when walking, ~0.25 m when jogging/running -> ball centre a ball's width beyond
     touchPhaseR: 0.90, touchPhaseL: 0.40, touchWin: 0.11,
@@ -1984,11 +1987,15 @@ globalThis.GFPlayerKick = { createPlayerKick, GEAR, SURFACES, DEFAULTS, STYLES, 
       const u = (1 - clamp(s.top, -1, 1)) / 2;                 // 0 = top of the ball (low shot) .. 1 = bottom (high)
       return { x: gx, y: lerp(0.15, 2.25, u), z: goal.z };
     }
+    function want0(from, tg) { return yawOf(tg.x - from.x, tg.z - from.z); }
     function aimFor(from) {
       const tg = shotTarget();
       const want = yawOf(tg.x - from.x, tg.z - from.z);
-      const body = s.phase === 'shooting' && s.shot ? s.shot.faceAt : s.facing;
-      return body + clamp(wrapPi(want - body), -T.maxAimYaw * DEG, T.maxAimYaw * DEG);
+      // he turns his body to the shot over the run-on to the ball (the ball thread found the old hard 40 deg limit
+      // sent wide shots towards the corner flag); only a shot back over his shoulder is impossible (hard limit),
+      // and the further it is from where he was facing when he pressed, the less accurate (soft cost in buildKick)
+      const body = s.shot ? s.shot.faceAt : s.facing;
+      return body + clamp(wrapPi(want - body), -T.maxTurnToShot * DEG, T.maxTurnToShot * DEG);
     }
     function beginShot() {
       s.shot = { runT: 0, speedAt: s.speed, faceAt: s.facing };
@@ -1998,7 +2005,10 @@ globalThis.GFPlayerKick = { createPlayerKick, GEAR, SURFACES, DEFAULTS, STYLES, 
     function plantPoint() {
       const f = fwdOf(s.aimYaw), r = { x: -f.z, z: f.x };   // r = his right (+x when facing -z)
       const side = foot === 'left' ? 1 : -1;                // right-footers plant left of the ball
-      return { x: s.ball.x - f.x * T.shotPlantBehind + r.x * T.shotPlantSide * side, z: s.ball.z - f.z * T.shotPlantBehind + r.z * T.shotPlantSide * side };
+      // where the ball will be when the foot meets it (it keeps rolling through the plant): plant beside THAT spot
+      const bv = Math.hypot(s.ball.vx, s.ball.vz), tc = T.contactAt, dRoll = Math.max(0, bv * tc - 0.5 * T.ballDecel * tc * tc);
+      const bx = s.ball.x + (bv > 1e-6 ? s.ball.vx / bv * dRoll : 0), bz = s.ball.z + (bv > 1e-6 ? s.ball.vz / bv * dRoll : 0);
+      return { x: bx - f.x * T.shotPlantBehind + r.x * T.shotPlantSide * side, z: bz - f.z * T.shotPlantBehind + r.z * T.shotPlantSide * side };
     }
     function buildKick() {
       const S = (PK && PK.SURFACES && PK.SURFACES.inside) || { side: 1, top: 1, speed: 1, quality: 0.95, bias: 0 };
@@ -2018,15 +2028,39 @@ globalThis.GFPlayerKick = { createPlayerKick, GEAR, SURFACES, DEFAULTS, STYLES, 
       pitch = clamp(pitch + over * T.overhitLiftDeg, 0.5, 40);
       // accuracy: running speed, an overhit, and aiming away from the way his body faces
       const runF = clamp((s.shot ? s.shot.speedAt : s.speed) / T.sprintSpeed, 0, 1);
-      const offBody = Math.abs(wrapPi(s.aimYaw - (s.shot ? s.shot.faceAt : s.facing))) / (T.maxAimYaw * DEG);
+      const offBody = Math.abs(wrapPi(s.aimYaw - (s.shot ? s.shot.faceAt : s.facing))) / (T.maxAimYaw * DEG);   // 1 at 45 deg, 2.2 at 100
       const skill = clamp(0.7 + mods.accuracy, 0, 1);
       const errDeg = (T.baseErrorDeg + T.runErrorDeg * runF + T.offBodyErrorDeg * offBody * offBody + over * T.overhitErrorDeg) * lerp(1.5, 0.4, skill);
+      // a side-foot placement has a little natural spin (~2 turns a second): a right foot curls it gently left
+      // (w.y > 0), a left foot right. No deliberate curl in this mode.
+      const w = { x: 0, y: (foot === 'left' ? -1 : 1) * T.naturalSpin, z: 0 };
+      // a good player allows for drag and that curl: refine yaw and pitch through the ball's own predictor so the
+      // intended shot really arrives at the dot's spot (then the random error is applied on top)
+      let aimY = s.aimYaw, aimP = pitch * DEG;
+      const GB = globalThis.GFBall;
+      if (GB && GB.predictLaunch && Math.abs(wrapPi(want0(from, tg) - s.aimYaw)) < 1e-3) {
+        for (let it = 0; it < 4; it++) {
+          const f0 = fwdOf(aimY), v0 = { x: f0.x * Math.cos(aimP) * speed, y: Math.sin(aimP) * speed, z: f0.z * Math.cos(aimP) * speed };
+          const pts = GB.predictLaunch(from, v0, w, 3, 0.01);
+          let hit = null;
+          for (let i = 1; i < pts.length; i++) {
+            const a = pts[i - 1], b = pts[i];
+            const da = (a.x - tg.x) * f0.x + (a.z - tg.z) * f0.z, db = (b.x - tg.x) * f0.x + (b.z - tg.z) * f0.z;   // signed distance past the target plane
+            if (da < 0 && db >= 0) { const u = -da / (db - da); hit = { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, z: a.z + (b.z - a.z) * u }; break; }
+          }
+          if (!hit) break;
+          const dist = Math.hypot(tg.x - from.x, tg.z - from.z);
+          const rgt = { x: -f0.z, z: f0.x };
+          const latErr = (hit.x - tg.x) * rgt.x + (hit.z - tg.z) * rgt.z;      // + = right of the target
+          aimY -= latErr / dist;
+          aimP = clamp(aimP - (hit.y - tg.y) / dist, 0.2 * DEG, 40 * DEG);
+        }
+        aimY = s.aimYaw + clamp(wrapPi(aimY - s.aimYaw), -0.25, 0.25);
+      }
       const ea = rnd() * TAU, er = Math.sqrt(rnd()) * errDeg * DEG;
-      const yaw = s.aimYaw + Math.cos(ea) * er, p = pitch * DEG + Math.sin(ea) * er * 0.6;
+      const yaw = aimY + Math.cos(ea) * er, p = aimP + Math.sin(ea) * er * 0.6;
       const f = fwdOf(yaw);
       const dir = { x: f.x * Math.cos(p), y: Math.sin(p), z: f.z * Math.cos(p) };
-      // a side-foot placement has a little natural spin (no deliberate curl in this mode): none added
-      const w = { x: 0, y: 0, z: 0 };
       return {
         velocity: { x: dir.x * speed, y: dir.y * speed, z: dir.z * speed }, angularVelocity: w, direction: dir, speed,
         power: s.power, sidespin: 0, topspin: 0, knuckle: false, quality, surface: 'inside', overhit: over > 0, onTheRun: true,
@@ -2094,8 +2128,7 @@ globalThis.GFPlayerKick = { createPlayerKick, GEAR, SURFACES, DEFAULTS, STYLES, 
           sh.plantDist = Math.max(0, dist - stepD);
           if (sh.plantDist < 0.02 || sh.runT > T.maxRunToBall) {
             sh.strike = true; sh.t = 0; sh.strikeFrom = { x: s.p.x, z: s.p.z };
-            // the ball stops rolling under the plant (he arrives on it)
-            B.vx *= 0.3; B.vz *= 0.3;
+            // (the ball keeps rolling: the plant was placed beside where it will be at contact)
           }
         } else if (!sh.contact) {
           sh.t += dt;
@@ -2170,12 +2203,12 @@ globalThis.GFPlayerKick = { createPlayerKick, GEAR, SURFACES, DEFAULTS, STYLES, 
       const tN = N * half;
       const v = w.m > 0 ? vp + T.ballDecel * tN / 2 : s.speed * 0.6 + 0.2;
       // a touch turns the ball at most this far from where he is facing; the rest of the turn needs the next touch
-      const maxTurn = (sprint ? 22 : s.speed < T.walkSpeed + 0.3 ? 60 : 38) * DEG;
+      // (Salah 2026-12-23: the ball's directions looked unnatural) a touch pushes the ball into the path he is
+      // running: along his body, turned only a little towards the stick; the body turns and the next touch turns more
+      const maxTurn = (sprint ? 10 : s.speed < T.walkSpeed + 0.3 ? 30 : 18) * DEG;
       const d = fwdOf(s.facing + clamp(wrapPi(wantYaw - s.facing), -maxTurn, maxTurn));
       B.vx = d.x * v; B.vz = d.z * v;
-      // the ball sits exactly in front of the touching foot's toes at the touch (a few cm at most), never through his legs
-      const sideTo = clamp(side, -0.12, 0.12);
-      B.x = s.p.x + f.x * ideal + r.x * sideTo; B.z = s.p.z + f.z * ideal + r.z * sideTo;
+      // (no moving the ball to the foot: it is touched where it is, so it never jumps; the touch window keeps it close)
       s.touch = { t: 0, foot: footNow }; s.lastTouchFoot = footNow; s.lastTouchT = s.t; s.touches++;
       onTouch({ foot: footNow, speed: v });
     }
@@ -2810,6 +2843,16 @@ const DIFFICULTY = {
 // Wall stages: early keepers face static metal mannequins; the jumping player wall comes in later stages.
 DIFFICULTY.easy.wallType = 'mannequin'; DIFFICULTY.normal.wallType = 'mannequin';
 DIFFICULTY.hard.wallType = 'players';   DIFFICULTY.legend.wallType = 'players';
+// Shootout personalities, laid over the difficulty's numbers (shootout only). Each can be beaten its own way.
+const PERSONALITIES = {
+  rash:     { name: { en: 'The Rusher', ar: 'المتهوّر' }, beat: { en: 'Chip him or take it round him', ar: 'ارفعها فوقه أو راوغه' },
+              add: { maxOut: 3, minGap: -0.6, margin: -0.15, read: -0.03, rush: 0.4, blockDist: 0.8 }, set: { spread: 0.9 } },
+  calm:     { name: { en: 'The Calm One', ar: 'الهادئ' }, beat: { en: 'Get close and pick a corner', ar: 'اقترب واختر الزاوية' },
+              add: { minGap: 1.0, margin: 0.15, blockDist: -0.5 }, set: { maxOut: 2.5, spread: 0.1, react: 0.62, diveK: 1.15 } },
+  ground:   { name: { en: 'Floor Keeper', ar: 'حارس الأرضيات' }, beat: { en: 'Shoot high', ar: 'سدّد عالية' },
+              add: {}, set: { lowBoost: true, spread: 0.8, spreadWide: 1.75 } },
+};
+
 // American penalties (one-on-one from 32 m, 8 s): how he comes out. rush/lat = m/s forwards / across,
 // read = s before he reacts to what the dribbler does, reach = m he can smother from, margin = s he needs to be sure
 // he gets there first, spread = chance he goes down in a block when the dribbler gets close (early = easier to round),
@@ -2972,10 +3015,16 @@ class Goalkeeper {
 
   // ---------------------------------------------------------------- American penalties (one-on-one)
   // He reacts only to what he sees (ball, dribbler) after a reading delay, never to the player's input.
-  setupShootout({ ballPos, so }) {
+  // personality: 'reckless' | 'calm' | 'ground' | null.  human: true = a person controls him (setHumanInput).
+  setupShootout({ ballPos, so, personality, human }) {
     this.reset();
     this.mode = 'shootout';
-    this.so = { react: 0.75, ...(this.d.so || DIFFICULTY.normal.so), ...(so || {}) };
+    this.so = { react: 0.75, ...(this.d.so || DIFFICULTY.normal.so) };
+    const P = PERSONALITIES[personality];
+    if (P) { for (const k in P.add) this.so[k] = (this.so[k] ?? 0) + P.add[k]; Object.assign(this.so, P.set); this.so.minGap = Math.max(1.2, this.so.minGap); }
+    Object.assign(this.so, so || {});
+    this.personality = P ? personality : null;
+    this.human = !!human; this.humanIn = { move: { x: 0, z: 0 }, dive: null };
     // dives from close range: the free-kick presets of the best keepers cover the whole goal from 6 m out,
     // so they are capped here (restored by the next setupFreeKick)
     this.dFK = this.d;
@@ -2989,6 +3038,12 @@ class Goalkeeper {
     this.pose.z = this.pos.z;
     return { wall: { players: [], coveredSide: 0, jumps: false, jumpDelay: 0 }, keeperTarget: { ...this.pos } };
   }
+
+  // ---- a person in goal (friends match on one phone). moveX: +1 = toward HIS right (world -x, he faces the pitch),
+  // moveZ: +1 = out toward the ball. dive: 'left' | 'right' (his left/right) | 'low' (at the feet / spread) | null. rush: sprint.
+  setHuman(on) { this.human = !!on; }
+  humanInput(inp) { this.humanIn = { moveX: clamp(+inp.moveX || 0, -1, 1), moveZ: clamp(+inp.moveZ || 0, -1, 1), dive: inp.dive || null, rush: !!inp.rush }; }
+  soHumanDiveSide(dive) { return dive === 'left' ? 1 : dive === 'right' ? -1 : 0; }   // his left = world +x
 
   soSeen(delay) {               // the newest snapshot at least `delay` s old
     const t = this.time - delay;
@@ -3032,7 +3087,16 @@ class Goalkeeper {
     const K = this.pos, dKB = Math.hypot(b.x - K.x, b.z - K.z), dCB = Math.hypot(b.x - c.x, b.z - c.z);
     const won = () => { this.state = 'so-held'; this.soTimer = 0; this.vel = v3(); events.push({ type: 'smother', contact: { ...b } }); };
 
-    if (this.state === 'so-track') {
+    if (this.state === 'so-track' && this.human) {
+      const H = this.humanIn || {};
+      if (dKB < 0.55 && b.y < 0.6) won();                                   // dribbled into him
+      else if (H.dive === 'low') this.soStartDive(b);                      // down at the feet, toward the ball
+      else if (H.dive === 'left' || H.dive === 'right') { const sd = this.soHumanDiveSide(H.dive); this.soStartDive(v3(K.x + sd * (S.reach + 1.0), 0, K.z + 0.2)); }
+      else {
+        const sp = H.rush ? S.rush : S.rush * 0.55;
+        this.soMove(v3(K.x - (H.moveX || 0) * 3, 0, K.z + (H.moveZ || 0) * 3), dt, sp * Math.min(1, Math.hypot(H.moveX || 0, H.moveZ || 0)));
+      }
+    } else if (this.state === 'so-track') {
       // ball dribbled straight into him: he has it
       if (dKB < 0.55 && b.y < 0.6) { won(); }
       else {
@@ -3092,7 +3156,7 @@ class Goalkeeper {
     } else if (this.state === 'so-block') {
       // spread on the grass, one knee down, arms and the other leg wide: blocks anything low near him
       this.soTimer += dt;
-      if (Math.abs(b.x - K.x) < 1.45 && Math.abs(b.z - K.z) < 0.55 && b.y < 0.6) won();
+      if (Math.abs(b.x - K.x) < (S.spreadWide || 1.45) && Math.abs(b.z - K.z) < 0.55 && b.y < 0.6) won();
       else if (this.soTimer > 1.0) { this.state = 'so-up'; this.soTimer = 0; }
     } else if (this.state === 'so-down') {
       this.soTimer += dt;   // on the grass after missing it: the goal is open
@@ -3128,7 +3192,47 @@ class Goalkeeper {
     this.kickAt = this.time;
     this.state = 'reading';
     // close up he reacts on reflex (shorter than reading a free kick), slower if he was still moving
-    this.timer = this.blocking ? 99 : Math.max(0.05, S.react * this.d.reactionTime + (this.rng() * 2 - 1) * this.d.reactionJitter + Math.min(0.12, 0.12 * moving / S.rush));
+    this.timer = this.blocking || this.human ? 99 : Math.max(0.05, S.react * this.d.reactionTime + (this.rng() * 2 - 1) * this.d.reactionJitter + Math.min(0.12, 0.12 * moving / S.rush));
+  }
+
+  // A person in goal after the shot: he goes where and when they say. The gloves sweep out over 0.45 s; the save
+  // counts if the ball passes his line within the sweep (height follows the ball, as arms would), else his body.
+  soHumanSave(dt, ball) {
+    const H = this.humanIn || {}, K = this.pos, b = ball.pos, d = this.d;
+    if (this.state === 'reading') {
+      if (H.dive === 'low') this.blocking = true;
+      const sd = this.soHumanDiveSide(H.dive);
+      if (sd) {
+        const reach = Math.min(d.maxDiveReach, 2.3);
+        this.plan = { type: 'diveMid', side: sd, hand: v3(K.x + sd * reach, 1.0, K.z), result: null, contact: v3(K.x + sd * reach, 1.0, K.z),
+          timeToBall: 0.45, elapsed: 0, from: { ...K }, human: true, reach };
+        this.state = 'saving';
+      }
+    }
+    const ev = this.soBodyBlock(ball);   // samples the ball; blocks what hits him before/without a dive
+    if (ev) { this.time += dt; this.updatePose(dt, ball); return [ev]; }
+    const events = [];
+    this.time += dt;
+    const p = this.plan;
+    if (this.state === 'saving' && p && p.human) {
+      p.elapsed += dt;
+      const prev = this.samples[this.samples.length - 2];
+      const crossed = prev && prev.p.z > K.z && b.z <= K.z + 0.05;
+      if (crossed) {
+        const u = Math.min(1, p.elapsed / 0.45), lat = (b.x - K.x) * p.side;
+        const ok = lat > -0.35 && lat < p.reach * u + 0.4 && b.y < 2.6;
+        let result = 'missed', ballVelocity = null;
+        if (ok) {
+          const sp = len(ball.vel);
+          result = sp < 18 && lat < p.reach * 0.7 && this.rng() < d.catchSkill ? 'caught' : 'parried';
+          if (result === 'parried') ballVelocity = mul(v3(p.side * 0.45, 0.1, 0.3), sp * 0.9);
+        }
+        p.result = result; p.hand = { ...b }; this.state = 'recovering'; this.timer = this.recoverTime; p.done = true;
+        events.push({ type: 'saveResolved', result, contact: { ...b }, ballVelocity });
+      } else if (p.elapsed > 1.3) { p.result = 'missed'; this.state = 'recovering'; this.timer = this.recoverTime; }
+    }
+    this.updatePose(dt, ball);
+    return events;
   }
 
   // A shot that hits him before he has dived (point-blank or while spread on the grass) is blocked.
@@ -3137,7 +3241,7 @@ class Goalkeeper {
     if (!s || this.state === 'saving' && this.plan && this.plan.elapsed > 0.05) return null;
     const crossed = s.p.z > K.z && b.z <= K.z + 0.05;
     const spread = this.blocking;
-    const wide = spread ? 1.45 : 0.4, high = spread ? 0.7 : 1.75;
+    const wide = spread ? (this.so.spreadWide || 1.45) : 0.4, high = spread ? 0.7 : 1.75;
     if (!crossed || Math.abs(b.x - K.x) > wide || b.y > high) { this.sample(ball); return null; }
     const sp = len(ball.vel), side = b.x >= K.x ? 1 : -1;
     const ballVelocity = v3(side * 0.35 * sp, 0.15 * sp, 0.3 * sp);
@@ -3225,6 +3329,8 @@ class Goalkeeper {
   // ---------------------------------------------------------------- per frame
   update(dt, ball, predictPath) {
     if (this.mode === 'shootout' && this.state.startsWith('so-')) return this.updateShootout(dt, ball);
+    if (this.mode === 'shootout' && this.human && ball && (this.state === 'reading' || (this.state === 'saving' && this.plan && this.plan.human)))
+      return this.soHumanSave(dt, ball);
     if (this.mode === 'shootout' && (this.state === 'reading' || this.state === 'saving') && ball) {
       const ev = this.soBodyBlock(ball); if (ev) { this.time += dt; this.updatePose(dt, ball); return [ev]; }
     }
@@ -3345,6 +3451,11 @@ class Goalkeeper {
       else tl -= d.wrongGuessPenalty;
     }
     tl = Math.max(tl, 0);
+    let reachBonus = 0;
+    if (this.mode === 'shootout' && this.so && this.so.lowBoost) {   // 'wall on the floor': quick down low, slow up high
+      if (h < 0.7) { speed *= 1.35; reachBonus = 0.3; } else if (h > 1.5) speed *= 0.72;
+    }
+    if (this.mode === 'shootout' && this.so && this.so.diveK) speed *= this.so.diveK;
 
     const ady = Math.abs(dy);
     let type, reach, dd;
@@ -3358,7 +3469,7 @@ class Goalkeeper {
       type = 'step'; reach = d.standingReach + d.stepReach; dd = ady;
     } else {
       dd = Math.hypot(dy, Math.max(0, h - this.diveLaunchHeight));
-      reach = Math.min(d.maxDiveReach, d.standingReach + speed * tl);
+      reach = Math.min(d.maxDiveReach + reachBonus, d.standingReach + speed * tl);
       type = h < 0.6 ? 'diveLow' : h < 1.7 ? 'diveMid'
         : (h > this.goalHeight - 0.45 && dd > reach * 0.85) ? 'tipOver' : 'diveHigh';
     }
@@ -3618,7 +3729,8 @@ class Goalkeeper {
   }
 }
 
-window.GFKeeper = { Goalkeeper, DIFFICULTY };
+const SO_PERSONALITIES = Object.keys(PERSONALITIES).map((id) => ({ id, name: PERSONALITIES[id].name, beat: PERSONALITIES[id].beat }));
+window.GFKeeper = { Goalkeeper, DIFFICULTY, PERSONALITIES, SO_PERSONALITIES };
 })();
 
 </script>
@@ -10513,7 +10625,7 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
     else if (b.spin) {
       var s = b.spin, mag = Math.hypot(s.x || 0, s.y || 0, s.z || 0);
       // rolling look on top of the spin: show forward rotation from velocity is not available, so spin only
-      if (mag > 1e-3) { _v1.set((s.x || 0) / mag, (s.y || 0) / mag, (s.z || 0) / mag); _q.setFromAxisAngle(_v1, Math.min(mag, 25) * dt); ballMesh.quaternion.premultiply(_q); }
+      if (mag > 1e-3) { _v1.set((s.x || 0) / mag, (s.y || 0) / mag, (s.z || 0) / mag); _q.setFromAxisAngle(_v1, Math.min(mag, 90) * dt); ballMesh.quaternion.premultiply(_q); }
     }
   }
 
@@ -24290,7 +24402,9 @@ let lastKickPhase = null;
 
 function onKick(k) {
   if (so && cfg && cfg.mode === 'shootout') { if (so.phase !== 'run') return; so.phase = 'shot'; if (kick.setShootoutLive) kick.setShootoutLive(false); }
-  GFBall.kick(ball, { velocity: k.velocity, spin: k.angularVelocity, knuckle: k.knuckle });
+  const soShot = !!(so && cfg && cfg.mode === 'shootout');   // ball thread: no automatic dead-ball wobble on running shots
+  if (soShot && k.from) { ball.pos.x = k.from.x; ball.pos.y = k.from.y; ball.pos.z = k.from.z; }
+  GFBall.kick(ball, { velocity: k.velocity, spin: k.angularVelocity, knuckle: k.knuckle, autoKnuckle: !soShot });
   if (keeper) keeper.onKick();
   if (window.GFPlayerCount) GFPlayerCount.mark();   // player count in Settings (Salah 2026-12-18)
   if (wall && wall.jumps) wallJumpAt = simTime + (wall.jumpDelay || 0.1);
@@ -24797,6 +24911,7 @@ function soTick(dt) {
     vel = dr.ballVel || vel;
     GFBall.reset(ball, { x: dr.ball.x, y: Math.max(R, dr.ball.y || R), z: dr.ball.z });
     ball.vel.x = vel.x || 0; ball.vel.y = vel.y || 0; ball.vel.z = vel.z || 0;
+    if (dr.ballSpin) ball.spin = { x: dr.ballSpin.x, y: dr.ballSpin.y, z: dr.ballSpin.z };   // player thread: rolling spin, so the dribbled ball turns over instead of sliding
   }
   if (keeper) {
     const ev = keeper.update(dt, { pos: ball.pos, vel: ball.vel, carrier: dr ? { x: dr.x, z: dr.z, speed: dr.speed, facing: dr.facing } : null, timeLeft: so.left }) || [];
