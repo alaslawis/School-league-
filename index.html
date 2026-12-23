@@ -31,7 +31,7 @@ body.gf-st-hide .gfs-mini,body.gf-st-hide .gflm-mini{visibility:hidden}
 #soSprint{position:fixed;right:calc(132px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));width:84px;height:84px;border-radius:50%;border:2px solid #fff9;background:#0b2a4acc;color:#fff;font:800 14px system-ui,'Noto Sans Arabic',sans-serif;touch-action:none;z-index:31}
 #soSprint.on{background:#f2c230;color:#1b1300}
 body.soMode #spinPad{width:104px!important;height:104px!important}
-body.soMode #focusBtn{display:none!important}#soAimLbl{display:none}body.soAimBtn #soAimLbl{display:flex;position:absolute;inset:0;border-radius:50%;align-items:center;justify-content:center;background:radial-gradient(circle at 40% 35%,#ff6b5a,#c0392b 70%);color:#fff;font:800 15px system-ui,sans-serif;pointer-events:none;box-shadow:0 0 0 3px rgba(255,255,255,.7) inset}#soCancel{display:none}body.soDot #soCancel{display:block;position:fixed;right:calc(124px + env(safe-area-inset-right,0px));bottom:calc(140px + env(safe-area-inset-bottom,0px));width:40px;height:40px;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(0,0,0,.45);color:#fff;font:700 22px system-ui;z-index:30;touch-action:none}#soTimer.low{color:#ff5a5a;border-color:#ff5a5a}
+body.soMode #focusBtn{display:none!important}/* Salah 2026-12-23: shoot button bottom-centre in American penalties, sprint to the right edge */body.soMode #ctrls{right:auto!important;left:50%!important;transform:translateX(-50%);bottom:calc(22px + env(safe-area-inset-bottom,0px))!important}body.soMode #soSprint{right:calc(16px + env(safe-area-inset-right))}body.soDot #soCancel{right:auto!important;left:calc(50% + 46px)!important;bottom:calc(118px + env(safe-area-inset-bottom,0px))!important}#soExit{display:none}#soExit.on{display:block;position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(150px + env(safe-area-inset-top,0px));padding:8px 14px;border-radius:12px;border:1px solid #fff8;background:#000a;color:#fff;font:700 14px system-ui,'Noto Sans Arabic',sans-serif;z-index:32}#soEnd{display:none}#soEnd.on{display:flex;flex-direction:column;gap:10px;position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(300px,80vw);z-index:45}#soEnd button{padding:14px;border-radius:14px;border:1px solid #fff6;background:#0b2a4aee;color:#fff;font:800 17px system-ui,'Noto Sans Arabic',sans-serif}#soEnd button.go{background:#1f9d55}#soAimLbl{display:none}body.soAimBtn #soAimLbl{display:flex;position:absolute;inset:0;border-radius:50%;align-items:center;justify-content:center;background:radial-gradient(circle at 40% 35%,#ff6b5a,#c0392b 70%);color:#fff;font:800 15px system-ui,sans-serif;pointer-events:none;box-shadow:0 0 0 3px rgba(255,255,255,.7) inset}#soCancel{display:none}body.soDot #soCancel{display:block;position:fixed;right:calc(124px + env(safe-area-inset-right,0px));bottom:calc(140px + env(safe-area-inset-bottom,0px));width:40px;height:40px;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(0,0,0,.45);color:#fff;font:700 22px system-ui;z-index:30;touch-action:none}#soTimer.low{color:#ff5a5a;border-color:#ff5a5a}
 /* human keeper panel (keeper-controls.js): start below the top HUD row so Menu, score and standings stay tappable */.gf-kc{top:calc(64px + env(safe-area-inset-top,0px))!important;height:calc(50% - 64px - env(safe-area-inset-top,0px))!important}
 #menuBtn{pointer-events:auto;font:inherit;font-size:14px;color:#fff;background:#0008;border:1px solid #fff6;border-radius:10px;padding:6px 12px;min-height:36px;cursor:pointer}
 #menuBtn:hover{background:#000b}
@@ -2066,19 +2066,22 @@ globalThis.GFPlayerKick = { createPlayerKick, GEAR, SURFACES, DEFAULTS, STYLES, 
       const skill = clamp(0.7 + mods.accuracy, 0, 1);
       const errDeg = (T.baseErrorDeg + T.runErrorDeg * runF + T.offBodyErrorDeg * offBody * offBody + over * T.overhitErrorDeg) * lerp(1.5, 0.4, skill);
       // a side-foot placement has a little natural spin (~2 turns a second): a right foot curls it gently left
-      // (w.y > 0), a left foot right. The aim allows for it; the dot's curl comes on top (below).
+      // (w.y > 0), a left foot right. The aim allows for it and for the dot's curl.
       const w = { x: 0, y: (foot === 'left' ? -1 : 1) * T.naturalSpin, z: 0 };
       // the dot's top/back spin goes in BEFORE the refinement, so the height he picked is the height it arrives at
-      // (dip or float allowed for); the dot's curl is added after it, so curl really bends the ball off the marker
+      // (dip or float allowed for). The dot's curl goes in too (Salah 2026-12-23): curl BENDS the ball on its way but it
+      // still arrives at the marker, so with curl he starts it outside the target and it swings back in.
       const sideIn = s.side * (S.side || 1), tH = dotH(), topIn = tH * (S.top || 1);
       { const f0 = fwdOf(s.aimYaw), wTop = topIn * T.maxTop * mods.curve; w.x += f0.z * wTop; w.z += -f0.x * wTop; }
+      w.y += -clamp(sideIn * T.maxSide * mods.curve, -T.maxSideTotal, T.maxSideTotal);
+      const sp = speed * (1 - T.spinSpeedPenalty * Math.min(1, Math.abs(sideIn)));
       // a good player allows for drag and that curl: refine yaw and pitch through the ball's own predictor so the
       // intended shot really arrives at the dot's spot (then the random error is applied on top)
       let aimY = s.aimYaw, aimP = pitch * DEG;
       const GB = globalThis.GFBall;
       if (GB && GB.predictLaunch && Math.abs(wrapPi(want0(from, tg) - s.aimYaw)) < 1e-3) {
-        for (let it = 0; it < 4; it++) {
-          const f0 = fwdOf(aimY), v0 = { x: f0.x * Math.cos(aimP) * speed, y: Math.sin(aimP) * speed, z: f0.z * Math.cos(aimP) * speed };
+        for (let it = 0; it < 10; it++) {
+          const f0 = fwdOf(aimY), v0 = { x: f0.x * Math.cos(aimP) * sp, y: Math.sin(aimP) * sp, z: f0.z * Math.cos(aimP) * sp };
           const pts = GB.predictLaunch(from, v0, w, 3, 0.01);
           let hit = null;
           for (let i = 1; i < pts.length; i++) {
@@ -2093,7 +2096,7 @@ globalThis.GFPlayerKick = { createPlayerKick, GEAR, SURFACES, DEFAULTS, STYLES, 
           aimY -= latErr / dist;
           aimP = clamp(aimP - (hit.y - tg.y) / dist, 0.2 * DEG, 40 * DEG);
         }
-        aimY = s.aimYaw + clamp(wrapPi(aimY - s.aimYaw), -0.25, 0.25);
+        aimY = s.aimYaw + clamp(wrapPi(aimY - s.aimYaw), -0.5, 0.5);
       }
       // the dot, exactly as in the free kick: height eased (half linear, half squared); low dot = chip (lifts),
       // high dot = driven low (very top = along the grass); left/right = curl (same signs as the free kick)
@@ -2102,14 +2105,10 @@ globalThis.GFPlayerKick = { createPlayerKick, GEAR, SURFACES, DEFAULTS, STYLES, 
       let pFinal = aimP / DEG + extra;
       if (s.top > 0.8) pFinal = Math.min(pFinal, 1.2);      // the very top of the ball: skims along the grass
       pFinal = clamp(pFinal, 0.5, 40) * DEG;
-      const curlSpeed = 1 - T.spinSpeedPenalty * Math.min(1, Math.abs(sideIn));
       const ea = rnd() * TAU, er = Math.sqrt(rnd()) * errDeg * DEG;
       const yaw = aimY + Math.cos(ea) * er, p = pFinal + Math.sin(ea) * er * 0.6;
       const f = fwdOf(yaw);
       const dir = { x: f.x * Math.cos(p), y: Math.sin(p), z: f.z * Math.cos(p) };
-      const wSide = clamp(sideIn * T.maxSide * mods.curve, -T.maxSideTotal, T.maxSideTotal);
-      w.y += -wSide;
-      const sp = speed * curlSpeed;
       return {
         velocity: { x: dir.x * sp, y: dir.y * sp, z: dir.z * sp }, angularVelocity: w, direction: dir, speed: sp,
         power: s.power, sidespin: sideIn, topspin: topIn, knuckle: false, quality, surface: 'inside', overhit: over > 0, onTheRun: true,
@@ -2303,7 +2302,7 @@ globalThis.GFPlayerKick = { createPlayerKick, GEAR, SURFACES, DEFAULTS, STYLES, 
       } else if (s.phase === 'done') kPhase = 'idle';
       return {
         phase: s.phase, time: s.t, touches: s.touches,
-        aimStage: s.aimStage, aimX: s.aimX, aimTarget: s.phase === 'dribble' && s.aimStage !== 'none' ? { x: goal.x + s.aimX, y: T.aimHeight, z: goal.z } : null,
+        aimStage: s.aimStage, aimX: s.aimX, aimTarget: s.phase === 'dribble' && s.aimStage !== 'none' ? shotTarget() : null,   // live: moves up/down with the dot = where it arrives
         charging: s.charging, power: s.charging ? s.charge : s.power, sweetSpot: Math.min(T.sweetSpot + mods.sweetSpot, 0.99), spin: { side: s.side, top: s.top },
         speed: s.speed, sprint: !!(s.sprint || s.sprintKey || s.padSprint),
         ballOwned: ballOurs,
@@ -3635,7 +3634,7 @@ class Goalkeeper {
             const u = smooth(el / tLoad);
             pose.x = p.from.x + p.side * (lowDive ? 0.35 : 0.22) * u;
             pose.y = lerp(this.diveLaunchHeight, lowDive ? 0.6 : 0.82, u);
-            pose.lean = p.side * (lowDive ? 0.4 : 0.18) * u;
+            pose.lean = p.side * (lowDive ? 0.4 : 0.32) * u;   // already tilting toward the ball as he pushes off
             pose.crouch = lerp(0.6, lowDive ? 0.9 : 0.75, u); pose.armsUp = lerp(0.3, 0.5, u);
             set('load', u);
           } else {
@@ -3645,7 +3644,7 @@ class Goalkeeper {
             pose.x = lerp(x0, bodyX, ux);
             pose.y = lowDive ? lerp(0.6, Math.min(bodyY, 0.24), smooth(u * 1.5))
                              : lerp(0.82, bodyY, smooth(u)) + 0.18 * Math.sin(u * Math.PI);
-            pose.lean = p.side * lerp(lowDive ? 0.4 : 0.18, flyLean, smooth(Math.min(1, u * (lowDive ? 2 : 1.4))));
+            pose.lean = p.side * lerp(lowDive ? 0.4 : 0.32, flyLean, smooth(Math.min(1, u * (lowDive ? 2 : 1.9))));
             pose.crouch = lerp(0.7, 0.05, smooth(u * 2)); pose.armsUp = lowDive ? 0.6 : 1;
             set('dive', u);
           }
@@ -9619,7 +9618,7 @@ THREE.GLTFLoader = GLTFLoader;
     function toRoot(w) { return root.worldToLocal(v(w.x, w.y, w.z)); }
 
     var t = 0, eul = new THREE.Euler(0, 0, 0, 'ZYX'), hipOff = new V();
-    var lastA = null, lastPz = 1, trapFoot = null, heldBall = false, handL0 = null, handR0 = null, holdW = new V(), holdA = new V(), holdB = new V(), holdC = new V();
+    var pushFeet = null, lastA = null, lastPz = 1, trapFoot = null, heldBall = false, handL0 = null, handR0 = null, holdW = new V(), holdA = new V(), holdB = new V(), holdC = new V();
     var plant = { L: null, R: null }, plantOn = false, stepF = null, velX = 0, velZ = 0, lastX = null, lastZ = null;
     var smoothY = null, poleKnee = v(0, 0, 1), poleElbowL = v(0, -1, -0.4), poleElbowR = v(0, -1, -0.4);
 
@@ -9731,6 +9730,8 @@ THREE.GLTFLoader = GLTFLoader;
           var back = s > 0 === leftSign > 0 ? fR : fL;
           back.z = pz - 0.45 * smooth(u); back.y = ankleH + 0.02; back.x = lerp(back.x, px + s * 0.05, 0.6 * smooth(u));   // back knee turned in behind the front heel
         }
+        if (ph === 'load') pushFeet = { L: { x: fL.x, y: ankleH, z: fL.z }, R: { x: fR.x, y: ankleH, z: fR.z }, t: 0 };
+        else pushFeet = null;
         ik('thighL', 'shinL', thigh, shin, toRoot(fL), poleKnee.set(0.35 * leftSign, 0, 1));
         ik('thighR', 'shinR', thigh, shin, toRoot(fR), poleKnee.set(-0.35 * leftSign, 0, 1));
         // feet flat on the grass (as at rest), toes along the body's forward direction
@@ -9747,11 +9748,26 @@ THREE.GLTFLoader = GLTFLoader;
           var up = v(0, 1, 0).applyQuaternion(rootQInv);
           var k = ph === 'land' ? smooth(u) : 1 - smooth(u) * 0.85;
           botThigh = v(sM * 0.05, -1, 0.15); botShin = v(0, -1, -0.05);
-          topThigh = v(-sM * 0.2, -1, 0.1).lerp(up, 0.75 * k).add(v(0, 0, 0.35 * k));
-          topShin = topThigh.clone().add(v(0, 0, -0.2 * k));
+          topThigh = v(-sM * 0.2, -1, 0.1).lerp(up, 0.38 * k).add(v(0, 0, 0.3 * k));   // top leg lifts a little and bends, not straight up
+          topShin = topThigh.clone().add(v(0, -0.35 * k, -0.45 * k));
         } else if (ph === 'getup') { topThigh = v(-sM * 0.1, -0.6, 0.7); topShin = v(0, -0.9, -0.3); botThigh = v(0, -0.6, 0.7); botShin = v(0, -0.9, -0.3); }
         aim(botIsL ? 'thighL' : 'thighR', botThigh); aim(botIsL ? 'shinL' : 'shinR', botShin);
         aim(botIsL ? 'thighR' : 'thighL', topThigh); aim(botIsL ? 'shinR' : 'shinL', topShin);
+        // Push-off: right after the step the feet are still on the grass. The near (stepping) foot leaves first,
+        // the far leg drives until it is straight (it gives most of the sideways speed), so there is no moment
+        // where he stands up straight between the step and the dive.
+        if (ph === 'dive' && pushFeet) {
+          pushFeet.t += dt;
+          var legMax = (thigh + shin) * 0.99, nearL = sM > 0;
+          [['L', 'thighL', 'shinL', 0.35 * leftSign], ['R', 'thighR', 'shinR', -0.35 * leftSign]].forEach(function (q) {
+            var f = pushFeet[q[0]]; if (!f || f.off) return;
+            var isNear = (q[0] === 'L') === nearL;
+            var tgt = toRoot(f); B[q[1]].parent.updateWorldMatrix(true, false);
+            var hip = rootPos(B[q[1]], v());
+            if ((isNear && pushFeet.t > 0.07) || hip.distanceTo(tgt) > legMax || pushFeet.t > 0.22) { f.off = true; return; }
+            ik(q[1], q[2], thigh, shin, tgt, poleKnee.set(q[3], 0, 1));
+          });
+        } else if (ph !== 'dive') pushFeet = null;
         // in the air the feet follow the shins (no fixed direction, which folded the ankles), toes a little pointed
         bend('footL', 0.3, 0, 0); bend('footR', 0.3, 0, 0);
       }
@@ -9765,9 +9781,9 @@ THREE.GLTFLoader = GLTFLoader;
       if (reach) {
         // both gloves to the ball: hands side by side behind it, a little apart
         // dives lead with the arms; standing saves keep the gloves ready until the last ~0.3 s
-        var ramp = pickUp ? 1 : ph === 'dive' ? smooth(Math.min(1, u * 2.2)) : smooth(1 - ((a.tToBall == null ? 0 : a.tToBall) - 0.04) / 0.3);
+        var ramp = pickUp ? 1 : ph === 'dive' ? smooth(Math.min(1, u * 3.0)) : smooth(1 - ((a.tToBall == null ? 0 : a.tToBall) - 0.04) / 0.3);
         var sh = B.chest ? rootPos(B.chest, v()) : v(0, hipsH + 0.45, 0);
-        var ready = ph === 'dive' ? v(sM * 0.3, sh.y - 0.05, 0.4) : v(0, sh.y - 0.15, 0.4);   // dives push on from the load arms
+        var ready = ph === 'dive' ? v(sM * 0.45, sh.y + 0.2, 0.38) : v(0, sh.y - 0.15, 0.4);   // arms swing up and out at take-off   // dives push on from the load arms
         var tgt = ready.clone().lerp(hand, ramp);
         tL = tgt.clone().add(v(0.09 * leftSign, 0, 0)); tR = tgt.clone().add(v(-0.09 * leftSign, 0, 0));
         if (ph === 'dive' && (a.saveType === 'tipOver' || a.willCatch === false)) {
@@ -24829,7 +24845,7 @@ function updateHud(ks) {
   el.help.classList.toggle('on', !!el.help.textContent);
   el.helpBtn.classList.toggle('on', helpOn);
   el.helpBtn.style.display = mode === 'kick' ? '' : 'none';
-  const soMode = !!(so && so.phase && cfg && cfg.mode === 'shootout' && mode === 'kick');
+  const soMode = !!(so && so.phase && cfg && cfg.mode === 'shootout' && mode === 'kick') || !!(cfg && cfg.mode === 'shootout' && soEndBox.className);   // keep free-kick controls hidden under the rematch choice
   document.body.classList.toggle('soMode', soMode);
   const soStage = soMode ? (ks.aimStage || 'none') : '';
   document.body.classList.toggle('soAimBtn', soMode && soStage !== 'dot');
@@ -25369,11 +25385,11 @@ function frame(now) {
 // Start 32 m out with the ball, dribble, shoot within 8 s. 5 attempts solo; in a local match one attempt per turn.
 const SO_TIME = 8, SO_ATTEMPTS = 5, SO_START = { x: 0, z: 32 };
 const SO_TXT = {
-  en: { ready: 'Ready…', go: 'GO!', time: 'Time!', smother: 'Keeper wins the ball!', out: 'Ball out!', att: (i, n) => `Attempt ${i} of ${n}`, goals: 'goals',
+  en: { ready: 'Ready…', go: 'GO!', time: 'Time!', smother: 'Keeper wins the ball!', out: 'Ball out!', att: (i, n) => isFinite(n) ? `Attempt ${i} of ${n}` : `Attempt ${i}`, goals: 'goals', exit: 'Exit', again: 'Play the match again', doneFree: (g, n) => `${g} goals from ${n} attempts`,
         done: (g, n) => `${g} of ${n} goals`, best: 'Best', newBest: 'New best!', hint: 'Run with the ball, press and drag Shoot to aim, then place the dot and hold for power', aimLbl: '🎯 Shoot',
         sRound: 'Round the keeper', sChip: 'Over the keeper', sLast: 'Last second', vs: 'vs', scored: 'scores!', missed: 'misses!', sd: 'Sudden death',
         win: 'You win the shootout!', lose: 'You lose the shootout', oppTurn: (n) => `${n} takes his attempt…` },
-  ar: { ready: 'استعد…', go: 'انطلق!', time: 'انتهى الوقت!', smother: 'الحارس أخذ الكرة!', out: 'الكرة خرجت!', att: (i, n) => `المحاولة ${i} من ${n}`, goals: 'أهداف',
+  ar: { ready: 'استعد…', go: 'انطلق!', time: 'انتهى الوقت!', smother: 'الحارس أخذ الكرة!', out: 'الكرة خرجت!', att: (i, n) => isFinite(n) ? `المحاولة ${i} من ${n}` : `المحاولة ${i}`, goals: 'أهداف', exit: 'خروج', again: 'إعادة المباراة', doneFree: (g, n) => `${g} أهداف من ${n} محاولات`,
         done: (g, n) => `${g} من ${n} أهداف`, best: 'الأفضل', newBest: 'رقم قياسي جديد!', hint: 'حرّك اللاعب، اضغط واسحب زر التسديد لتحدد الاتجاه، بعدها حط النقطة على الكرة واضغط مطولًا للقوة', aimLbl: '🎯 تسديد',
         sRound: 'تجاوز الحارس', sChip: 'فوق الحارس', sLast: 'آخر ثانية', vs: 'ضد', scored: 'سجّل!', missed: 'أضاع!', sd: 'الموت المفاجئ',
         win: 'فزت بركلات الترجيح!', lose: 'خسرت ركلات الترجيح', oppTurn: (n) => `${n} يسدد محاولته…` },
@@ -25381,6 +25397,26 @@ const SO_TXT = {
 const sot = (k) => (SO_TXT[lang] || SO_TXT.en)[k];
 let so = null;
 const soEl = document.createElement('div'); soEl.id = 'soTimer'; document.body.appendChild(soEl);
+// Salah 2026-12-23: Exit button always on screen in free practice (no attempt limit) and in matches vs the computer
+const soExitBtn = document.createElement('button'); soExitBtn.id = 'soExit'; soExitBtn.type = 'button'; document.body.appendChild(soExitBtn);
+soExitBtn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); soExit(); });
+const soEndBox = document.createElement('div'); soEndBox.id = 'soEnd'; document.body.appendChild(soEndBox);
+function soCanExit() { return !!(so && !so.local && !so.daily && !so.cup && !so.story && !so.onDone); }
+function soExit() {
+  if (!so) return;
+  if (so.solo) { soFinish(); return; }   // practice: show the tally, then the menu
+  so = null; if (keeperCtl) { try { keeperCtl.destroy(); } catch (e) {} keeperCtl = null; }
+  hideBanner(); if (window.GFCommentary) try { GFCommentary.stop(); } catch (e) {}
+  soToMenu();
+}
+function soToMenu() { soEndBox.className = ''; mode = 'menu'; overlay.classList.add('on'); if (daily) daily.menu(); else if (story && story.showMenu) story.showMenu(); else startShootout({}); }
+function soRematchBox(fin) {   // after a match vs the computer: play it again (same opponent, keeper and personality) or exit
+  soEndBox.innerHTML = ''; soEndBox.className = 'on';
+  const a = document.createElement('button'); a.type = 'button'; a.className = 'go'; a.textContent = sot('again');
+  a.onclick = () => { soEndBox.className = ''; hideBanner(); startShootout(Object.assign({}, fin.opts, { opponent: { name: fin.opp.name, skill: fin.opp.skill }, personality: fin.personality, keeper: fin.keeper })); };
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = sot('exit'); b.onclick = () => { hideBanner(); soToMenu(); };
+  soEndBox.appendChild(a); soEndBox.appendChild(b);
+}
 const soPad = document.createElement('div'); soPad.id = 'soPad';
 soPad.innerHTML = '<div id="soStick"><div id="soKnob"></div></div><button id="soSprint" type="button"></button>';
 const soAimLbl = document.createElement('span'); soAimLbl.id = 'soAimLbl'; el.spinPad.appendChild(soAimLbl);
@@ -25404,7 +25440,7 @@ const soSprintSet = (on) => (e) => { e.preventDefault(); e.stopPropagation(); so
 soSprint.addEventListener('pointerdown', (e) => { try { soSprint.setPointerCapture(e.pointerId); } catch (er) {} soSprintSet(true)(e); });
 ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => soSprint.addEventListener(ev, soSprintSet(false)));
 soSprint.addEventListener('contextmenu', (e) => e.preventDefault());
-function soNew(o) { return { local: !!o.local, n: o.attempts || SO_ATTEMPTS, i: 0, goals: 0, points: 0, phase: null, t: 0, left: SO_TIME, keeper: o.keeper || 'normal',
+function soNew(o) { return { local: !!o.local, solo: !!o.solo, opts: o, n: o.solo && !o.attempts ? Infinity : (o.attempts || SO_ATTEMPTS), i: 0, goals: 0, points: 0, phase: null, t: 0, left: SO_TIME, keeper: o.keeper || 'normal',
   personality: soPers(o.personality), opp: o.opponent ? { name: soName(o.opponent.name), skill: o.opponent.skill != null ? o.opponent.skill : 0.5, goals: 0, shots: [] } : null,
   startX: +o.startX || 0, shots: [], sd: 0, onDone: o.onDone || null, daily: o.daily || null, cup: o.cup || null,
   story: o.story ? { round: o.round, appearance: o.hero && o.hero.appearance, weather: o.weather || null, venueName: o.venueName || null } : null }; }
@@ -25513,21 +25549,24 @@ function soFinish() {
   let best = 0; try { best = +localStorage.getItem('gfso.best') || 0; } catch (e) {}
   const nb = !fin.opp && !fin.daily && !fin.cup && (fin.goals > best || (fin.goals === best && fin.points > (+localStorage.getItem('gfso.bestPts') || 0)));
   if (nb) try { localStorage.setItem('gfso.best', String(fin.goals)); localStorage.setItem('gfso.bestPts', String(fin.points)); } catch (e) {}
-  const head = fin.opp ? (result.won ? sot('win') : sot('lose')) + ` · ${fin.goals} - ${fin.opp.goals}` : sot('done')(fin.goals, fin.n) + (nb ? ' · ' + sot('newBest') : '');
+  const tries = fin.i;
+  const head = fin.opp ? (result.won ? sot('win') : sot('lose')) + ` · ${fin.goals} - ${fin.opp.goals}` : (isFinite(fin.n) ? sot('done')(fin.goals, fin.n) : sot('doneFree')(fin.goals, tries)) + (nb ? ' · ' + sot('newBest') : '');
+  const rematch = !!(fin.opp && !fin.local && !fin.daily && !fin.cup && !fin.story && !fin.onDone);
   showBanner(head, (fin.opp ? result.won : fin.goals) ? 'goal' : 'miss', fin.points + ' ' + (lang === 'ar' ? 'نقطة' : 'pts') + (fin.opp ? '' : ' · ' + sot('best') + ': ' + Math.max(best, fin.goals)));
   if (fin.daily && daily) try { daily.report(result); } catch (e) {}
+  if (rematch) { setTimeout(() => { if (window.GFCommentary) try { GFCommentary.stop(); } catch (e) {} soRematchBox(fin); }, 1200); return result; }
   setTimeout(() => {
     hideBanner(); if (window.GFCommentary) try { GFCommentary.stop(); } catch (e) {}
     if (fin.onDone) { try { fin.onDone(result); } catch (e) { console.error(e); } return; }
     if (fin.cup && fin.cup.done) { try { fin.cup.done(result); } catch (e) { console.error(e); } return; }
-    mode = 'menu'; overlay.classList.add('on');
-    if (story && story.showMenu) story.showMenu(); else startShootout({});
+    soToMenu();
   }, 3200);
   return result;
 }
 function soHud() {
   const on = !!(so && so.phase && cfg && cfg.mode === 'shootout' && (mode === 'kick'));
   soEl.className = on ? 'on' + (so.left < 3 ? ' low' : '') : '';
+  soExitBtn.className = on && soCanExit() ? 'on' : ''; if (soExitBtn.textContent !== '✕ ' + sot('exit')) soExitBtn.textContent = '✕ ' + sot('exit');
   if (soAimLbl.textContent !== sot('aimLbl')) soAimLbl.textContent = sot('aimLbl');
   if (keeperCtl) keeperCtl.show(!!(cfg && cfg.humanKeeper && (mode === 'kick' || mode === 'flight' || mode === 'result') && !overlay.classList.contains('on')));
   soPad.className = on && isTouch ? 'on' : '';
