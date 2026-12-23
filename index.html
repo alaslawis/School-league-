@@ -23,6 +23,15 @@ body .gfs-mini{left:auto;right:calc(8px + env(safe-area-inset-right));top:calc(5
 #stBtn.on{border-color:#f2c230;color:#f2c230}
 body.gf-st-hide .gfs-mini,body.gf-st-hide .gflm-mini{visibility:hidden}
 :root{--gf-wind-top:106px}
+#soTimer{position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:35;display:none;min-width:84px;text-align:center;padding:4px 14px;border-radius:14px;background:rgba(10,22,36,.85);border:2px solid #f2c230;color:#fff;font:800 30px/1.1 system-ui,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
+#soTimer.on{display:block}
+#soPad{display:none}#soPad.on{display:block}
+#soStick{position:fixed;left:calc(18px + env(safe-area-inset-left));bottom:calc(22px + env(safe-area-inset-bottom));width:132px;height:132px;border-radius:50%;background:#0006;border:2px solid #fff8;touch-action:none;z-index:31}
+#soKnob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:#fffd;box-shadow:0 2px 8px #0008;pointer-events:none}
+#soSprint{position:fixed;right:calc(132px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));width:84px;height:84px;border-radius:50%;border:2px solid #fff9;background:#0b2a4acc;color:#fff;font:800 14px system-ui,'Noto Sans Arabic',sans-serif;touch-action:none;z-index:31}
+#soSprint.on{background:#f2c230;color:#1b1300}
+body.soMode #spinPad{width:104px!important;height:104px!important}
+body.soMode #focusBtn{display:none!important}#soTimer.low{color:#ff5a5a;border-color:#ff5a5a}
 #menuBtn{pointer-events:auto;font:inherit;font-size:14px;color:#fff;background:#0008;border:1px solid #fff6;border-radius:10px;padding:6px 12px;min-height:36px;cursor:pointer}
 #menuBtn:hover{background:#000b}
 #menuBtn.off{display:none}
@@ -1353,6 +1362,7 @@ function createPlayerKick(opts = {}) {
     s.yawDeg = clamp(s.yawDeg + dx * T.aimYawSpeed * realDt, -T.maxYaw, T.maxYaw);
   }
   function setSpin(side, top) {
+    if (so) { s.side = clamp(side, -1, 1); s.top = clamp(top, -1, 1); so.setSpin(s.side, s.top); return; }
     if (!['aiming', 'charging', 'runup'].includes(s.phase)) return;
     s.side = clamp(side, -1, 1); s.top = clamp(top, -1, 1);
   }
@@ -1360,10 +1370,12 @@ function createPlayerKick(opts = {}) {
     if (SURFACES[name] && (s.phase === 'aiming' || s.phase === 'charging')) s.surface = name;
   }
   function startCharge() {
+    if (so) { if (soLive) so.startCharge(); return; }
     if (s.phase !== 'aiming') return;
     s.chargeT = 0; s.power = 0; setPhase('charging');
   }
   function releaseCharge() {
+    if (so) { if (soLive) so.releaseCharge(); return; }
     if (s.phase !== 'charging') return;
     setPhase('runup');
   }
@@ -1390,8 +1402,59 @@ function createPlayerKick(opts = {}) {
 
   // ---------------------------------------------------------------- tick
   /** Advance by REAL seconds. Returns the time scale the rest of the world should use. */
+  // ---------------------------------------------------------------- American penalties (shootout), Salah 2026-12-23
+  // Dribble from 32 m and shoot on the run within the time limit. Movement, ball touches and the shot live in
+  // player/dribble.js (GFDribble); this wraps it in the contract's interface (prototype/CONTRACT.md, shootout section).
+  let so = null, soLive = false, soTouches = 0;
+  function beginShootout(o = {}) {
+    const D = globalThis.GFDribble;
+    if (!D) throw new Error('GFDribble (player/dribble.js) is not loaded');
+    const st = o.start || { x: 0, z: 32 };
+    soLive = false; soTouches = 0;
+    s.side = 0; s.top = 0; s.power = 0; s.lastKick = null; s.focusOn = false;
+    so = D.create({
+      ball: { x: st.x, y: T.ballRadius, z: st.z }, goal: o.goal || s.goal, gear: s.gear, extras: s.extras,
+      foot: s.foot === 'left' ? 'left' : 'right', random: rnd,
+      onShot(k) {
+        k.velocity = arr(k.velocity); k.angularVelocity = arr(k.angularVelocity); k.direction = arr(k.direction);
+        k.contactPoint = arr(k.from);
+        k.gear = { boots: s.mods.boots, socks: s.mods.socks, wrist: s.mods.wrist }; k.rhythm = null;
+        s.lastKick = k; onKick(k);
+      },
+      onTouch() { soTouches++; },
+    });
+    s.phase = 'dribble-ready';
+  }
+  function setShootoutLive(on) { soLive = !!on; if (so && soLive) so.start(); if (so && !soLive) { so.setMove(0, 0); so.setSprint(false); } }
+  function endShootout() { so = null; soLive = false; beginFreeKick(); }
+  function setMove(x, y) { if (so) so.setMove(x, y); }
+  function setSprint(on) { if (so) so.setSprint(on); }
+  const SO_KEYS = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
+  let soKeyMove = false;
+  function updateShootout(dt) {
+    // keyboard: WASD / arrows steer, Shift sprints (the stick and pad call setMove / setSprint)
+    let kx = 0, ky = 0;
+    for (const c of s.keys) if (SO_KEYS[c]) { kx += SO_KEYS[c][0]; ky += SO_KEYS[c][1]; }
+    if (kx || ky) { so.setMove(kx, ky); soKeyMove = true; } else if (soKeyMove) { so.setMove(0, 0); soKeyMove = false; }
+    if (s.keys.has('ShiftLeft') || s.keys.has('ShiftRight')) { so.setSprint(true); s.soShift = true; } else if (s.soShift) { so.setSprint(false); s.soShift = false; }
+    const before = soTouches;
+    // not live (before the whistle, time up, smother, or after the shot): no input, but the body keeps moving
+    // (the strike and follow-through play out, a stopped dribbler slows down instead of freezing)
+    if (!soLive) { so.setMove(0, 0); so.setSprint(false); }
+    if (soLive || so.getState().phase !== 'ready') so.update(dt);
+    const d = so.getState();
+    s.soTouched = soTouches !== before;
+    s.pos = v(d.kicker.x, 0, d.kicker.z); s.facing = d.kicker.facing;
+    s.power = d.power;
+    const kp = d.kicker.phase;
+    s.phase = d.phase === 'ready' ? 'dribble-ready' : d.phase === 'done' ? 'dribble-done' : kp === 'walk' ? 'dribble' : kp;
+    s.soState = d;
+    return 1;
+  }
+
   function update(realDt) {
     realDt = Math.min(realDt, 0.1);
+    if (so) return updateShootout(realDt);
     pollKeys(realDt);
 
     if (s.focusOn) {
@@ -1565,6 +1628,7 @@ function createPlayerKick(opts = {}) {
   }
 
   function getState() {
+    if (so) return shootoutState();
     updatePreview();
     const t01 = s.phase === 'strike' ? s.strikeT / T.strikeDuration
       : s.phase === 'follow' ? s.strikeT / T.followThrough
@@ -1594,6 +1658,29 @@ function createPlayerKick(opts = {}) {
       extras: s.extras, drinkArmed: s.drinkArmed, usedEnergyDrink: s.usedEnergyDrink,
       energyDrinks: s.extras.energyDrinks - (s.drinkArmed || s.usedEnergyDrink ? 1 : 0),
       celebration: s.extras.celebration, bootColour: s.extras.bootColour,
+    };
+  }
+  function shootoutState() {
+    const d = s.soState || so.getState(), k = d.kicker, B = d.ball;
+    const loose = Math.hypot(B.x - k.x, B.z - k.z) > 1.6;   // pushed too far ahead: the keeper can get to it first
+    return {
+      t01: k.t01, preview: null, target: null,
+      kickerGear: { boots: s.mods.boots, socks: s.mods.socks, wrist: s.mods.wrist },
+      style: style.id, foot: k.foot,
+      phase: s.phase,                   // 'dribble-ready' | 'dribble' | 'runup' (running on to the ball to shoot) | 'strike' | 'follow' | 'dribble-done'
+      position: { x: k.x, y: 0, z: k.z }, facing: k.facing, aimFacing: k.aimFacing, plantDist: k.plantDist || 0,
+      speed: k.speed, gait: k.gait, touch: k.touch,   // kicker model: pass speed, gait and touch through in state.kicker
+      power: d.power, charging: d.charging, sweetSpot: d.sweetSpot, overPowered: d.power > d.sweetSpot,
+      sidespin: s.side, topspin: s.top, surface: 'inside',
+      strikeProgress: k.phase === 'strike' ? k.t01 : 0,
+      focusOn: false, focusLeft: 0, focusPerKick: 0, gear: s.mods, lastKick: s.lastKick, rhythm: null,
+      extras: s.extras, celebration: s.extras.celebration, bootColour: s.extras.bootColour,
+      dribble: {
+        x: k.x, z: k.z, facing: k.facing, speed: k.speed, sprint: d.sprint, live: soLive,
+        ball: { x: B.x, y: B.y, z: B.z }, ballVel: { x: B.vel.x, y: 0, z: B.vel.z }, ballSpin: B.spin,
+        owned: d.ballOwned,             // false once the shot is struck: the ball is GFBall's again
+        touch: !!s.soTouched, loose, touches: d.touches,
+      },
     };
   }
   function rhythmState() {
@@ -1629,6 +1716,12 @@ function createPlayerKick(opts = {}) {
     if (e.repeat) return;
     s.keys.add(e.code);
     const c = e.code;
+    if (so) {
+      if (SO_KEYS[c] || c === 'ShiftLeft' || c === 'ShiftRight') e.preventDefault();
+      if (is('shoot', c) || c === 'Space') { startCharge(); e.preventDefault(); }
+      if (is('clearSpin', c)) setSpin(0, 0);
+      return;
+    }
     if (is('rhythm', c) && (s.phase === 'runup' || s.phase === 'strike')) { rhythmTap(); e.preventDefault(); }
     else if (is('shoot', c)) { startCharge(); e.preventDefault(); }
     if (is('focus', c)) startFocus();
@@ -1642,6 +1735,7 @@ function createPlayerKick(opts = {}) {
   }
   function onKeyUp(e) {
     s.keys.delete(e.code);
+    if (so) { if (is('shoot', e.code) || e.code === 'Space') releaseCharge(); return; }
     if (is('shoot', e.code)) releaseCharge();
     if (is('focus', e.code)) endFocus();
   }
@@ -1740,6 +1834,8 @@ function createPlayerKick(opts = {}) {
 
   return {
     beginFreeKick, setGear, update, getState, attachInput,
+    beginShootout, setShootoutLive, endShootout, setMove, setSprint,
+    get inShootout() { return !!so; },
     addAim, setSpin, setSurface, startCharge, releaseCharge, cancel, kickWithValues, startFocus, endFocus,
     evaluateSwipe,
     on: f => listeners.push(f),   // f('swipeRejected')
@@ -1762,6 +1858,394 @@ function createPlayerKick(opts = {}) {
 
 // globalThis is window in browsers, and also works in Node for tests.
 globalThis.GFPlayerKick = { createPlayerKick, GEAR, SURFACES, DEFAULTS, STYLES, combineGear, DEFAULT_BINDINGS, gearEffect, GEAR_GAIN, GEAR_CAPS, EXTRA_GAIN, cleanExtras };
+})();
+
+</script>
+<script>/* prototype/player/dribble.js */
+// Golden Foot / School League — dribble + shot on the run, for the American-style penalty mode
+// (Salah 2026-12-23: the player runs at the keeper with the ball and has 8 seconds to score).
+// Classic script (no modules): sets window.GFDribble = { create, TUNING }.
+//
+// World frame as prototype/CONTRACT.md: metres, Y up, goal line z = 0, pitch +z, goal at -z from the player.
+// Game yaw ("facing"): 0 = facing -z (the goal), + = turned to his right (+x).
+//
+// The player owns the ball while dribbling: it rolls on the grass (it slows down) and he touches it ahead
+// on a real footstep (the touch happens at the moment the touching foot comes through in the walk/run
+// cycle, which this module drives and hands to the kicker model as kicker.gait), so the ball is never glued
+// to his feet and his feet never slide. Faster = bigger touches = the ball gets further from him.
+// Shooting: hold to charge, release; he runs on to the ball, plants and strikes it with the captured kick.
+// The shot is built like a free kick (speed from power, spin dot = curl / dip / chip, gear) without the
+// rhythm taps; running fast and overhitting cost accuracy.
+//
+// Integrator use:
+//   const d = GFDribble.create({ ball:{x,y,z}, goal:{x:0,y:1.22,z:0}, gear, extras, foot, onShot(k), onTouch(t), onPhase(p) })
+//   d.start()                        // whistle: he may move
+//   each frame: d.update(dt)         // then read d.getState()
+//   d.setMove(x, y)                  // stick: x right, y up (screen), -1..1; up = towards the goal (camera behind him)
+//   d.setSprint(on) ; d.startCharge() ; d.releaseCharge() ; d.setSpin(side, top) (same dot as the free kick)
+//   d.attachKeys(window)             // optional: WASD/arrows move, Shift sprint, Space/Enter hold-to-shoot
+//   d.pollGamepad()                  // optional, each frame: left stick move, RT/R1 sprint, A/X hold-to-shoot
+//   onShot(k): k has the free kick's fields: velocity, angularVelocity, knuckle, speed, power, ... -> GFBall.kick
+//   While phase is 'dribble'/'shooting' (before contact) the ball is OURS: draw and collide it from
+//   state.ball (pos, vel, spin). After onShot the ball belongs to GFBall.
+//   Kicker for graphics: state.kicker (x, z, facing, phase, speed, gait, touch, plantDist, aimFacing, t01, foot).
+(function () {
+  'use strict';
+  const TAU = Math.PI * 2, DEG = Math.PI / 180;
+  const T = {
+    jogSpeed: 4.6, sprintSpeed: 6.6, walkSpeed: 1.6,      // m/s with the ball
+    accel: 7, decel: 9,                                     // m/s^2
+    turnRateSlow: 5.5, turnRateFast: 2.3,                   // rad/s at walk / at sprint
+    ballDecel: 2.4,                                         // rolling on grass, m/s^2
+    pushJog: 1.35, pushSprint: 3.1, pushWalk: 0.7,           // ball speed over his speed after a touch
+    reachAhead: 0.52, reachMin: 0.26, reachSide: 0.3,       // the ball can be touched in this box in front of him
+    cutAngle: 35 * DEG,                                     // a sharper wish than this touches with the nearest foot right away
+    footAhead: 0.42,                                        // touch point ahead of his hips
+    shotPlantBehind: 0.55, shotPlantSide: 0.28,              // plant foot beside / behind the ball
+    strikeDuration: 0.35, contactAt: 0.15, followDuration: 1.1, maxRunToBall: 1.2,
+    chargeTime: 1.0, minSpeed: 12, maxSpeed: 33, sweetSpot: 0.85,
+    basePitchDeg: 5, powerPitchDeg: 4, overhitLiftDeg: 9, chipLiftDeg: 9, topDriveDeg: 7,
+    maxSide: 55, maxTop: 38, maxSideTotal: 100, spinSpeedPenalty: 0.12,
+    baseErrorDeg: 1.0, runErrorDeg: 1.4, offBodyErrorDeg: 5, overhitErrorDeg: 6, maxAimYaw: 70,
+    ballRadius: 0.11, walkStride: 1.36,
+    // measured on the kicker model (2026-12-23): the swinging foot is furthest forward at gait 0.90 (right) / 0.40 (left),
+    // toes ~0.43 m ahead of his root when walking, ~0.25 m when jogging/running -> ball centre a ball's width beyond
+    touchPhaseR: 0.90, touchPhaseL: 0.40, touchWin: 0.11,
+  };
+  const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const wrapPi = a => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
+  const fwdOf = yaw => ({ x: Math.sin(yaw), z: -Math.cos(yaw) });      // game yaw -> ground direction
+  const yawOf = (x, z) => Math.atan2(x, -z);
+  // same stride-per-cycle as the kicker model's walk/run, so the drawn feet land where the cycle says
+  const cycleLen = sp => {
+    const wRun = clamp((sp - 1.7) / 1.2, 0, 1), wr = wRun * wRun * (3 - 2 * wRun);
+    const walkLen = T.walkStride * (0.62 + 0.38 * Math.min(1.25, sp / 1.2)), runLen = Math.max(1.1, Math.min(4.2, sp / 1.45));
+    return lerp(walkLen, runLen, wr);
+  };
+
+  function create(opts) {
+    opts = opts || {};
+    const onShot = opts.onShot || function () {}, onTouch = opts.onTouch || function () {}, onPhase = opts.onPhase || function () {};
+    const rnd = opts.random || Math.random;
+    const goal = opts.goal || { x: 0, y: 1.22, z: 0 };
+    const b0 = opts.ball || { x: 0, y: T.ballRadius, z: 32 };
+    const PK = (typeof globalThis !== 'undefined' && globalThis.GFPlayerKick) || null;
+    let mods = { power: 1, curve: 1, accuracy: 0, sweetSpot: 0 };
+    let extras = { wobbleReduction: 0, curlAccuracy: 0 };
+    function setGear(g) {
+      if (PK && PK.combineGear) { const m = PK.combineGear(g || {}); mods = { power: m.power || 1, curve: m.curve || 1, accuracy: m.accuracy || 0, sweetSpot: m.sweetSpot || 0 }; }
+    }
+    function setExtras(x) { if (PK && PK.cleanExtras) { const c = PK.cleanExtras(x || {}); extras = { wobbleReduction: c.wobbleReduction || 0, curlAccuracy: c.curlAccuracy || 0 }; } }
+    setGear(opts.gear); setExtras(opts.extras);
+    let foot = opts.foot === 'left' ? 'left' : (opts.foot === 'right' ? 'right' : (PK && localStorageFoot()) || 'right');
+    function localStorageFoot() { try { return localStorage.getItem('gf_foot') === 'left' ? 'left' : 'right'; } catch (e) { return 'right'; } }
+
+    const s = {
+      phase: 'ready', t: 0, phaseT: 0,
+      p: { x: b0.x + (foot === 'left' ? -0.05 : 0.05), z: b0.z + 0.55 }, speed: 0, facing: yawOf(goal.x - b0.x, goal.z - b0.z),
+      ball: { x: b0.x, y: T.ballRadius, z: b0.z, vx: 0, vz: 0 }, roll: 0,
+      gait: 0, touch: null, touches: 0, lastTouchFoot: null,
+      move: { x: 0, y: 0 }, keys: {}, sprint: false, sprintKey: false, padSprint: false,
+      charging: false, charge: 0, power: 0, side: 0, top: 0,
+      shot: null, lastKick: null, aimYaw: 0,
+    };
+    function setPhase(p) { if (s.phase !== p) { s.phase = p; s.phaseT = 0; onPhase(p); } }
+
+    // ---- input
+    function setMove(x, y) { s.move.x = clamp(+x || 0, -1, 1); s.move.y = clamp(+y || 0, -1, 1); }
+    function setSprint(on) { s.sprint = !!on; }
+    function setSpin(side, top) { s.side = clamp(+side || 0, -1, 1); s.top = clamp(+top || 0, -1, 1); }
+    function setFoot(f) { foot = f === 'left' ? 'left' : 'right'; }
+    function startCharge() { if (s.phase === 'dribble' || s.phase === 'ready') { s.charging = true; s.charge = 0; } }
+    function releaseCharge() {
+      if (!s.charging) return;
+      s.charging = false; s.power = clamp(s.charge, 0.05, 1);
+      if (s.phase === 'dribble') beginShot();
+    }
+    function wish() {   // stick + keys -> wanted ground direction and amount (0..1)
+      let x = s.move.x, y = s.move.y;
+      const k = s.keys;
+      if (k.left) x -= 1; if (k.right) x += 1; if (k.up) y += 1; if (k.down) y -= 1;
+      const m = Math.min(1, Math.hypot(x, y));
+      if (m < 0.12) return { m: 0, yaw: s.facing };
+      // camera sits behind him looking at the goal: stick up = towards the goal (-z), right = +x
+      return { m, yaw: yawOf(x, -y) };
+    }
+
+    // ---- shooting
+    // Shot (Salah 2026-12-23): press the ball picture to start, hold for power, and the dot on the ball says where in
+    // the goal it goes: dot left/right = that side of the goal (post to post), dot height = how high (top of the ball =
+    // low along the grass, bottom = high under the bar, like the free kick's chip). His position matters: the further
+    // the target is from the way his body faces, and the faster he runs, the less accurate (and he cannot shoot
+    // back over his shoulder: the aim is limited to maxAimYaw either side of his facing).
+    function shotTarget() {
+      const gx = goal.x + clamp(s.side, -1, 1) * 3.35;
+      const u = (1 - clamp(s.top, -1, 1)) / 2;                 // 0 = top of the ball (low shot) .. 1 = bottom (high)
+      return { x: gx, y: lerp(0.15, 2.25, u), z: goal.z };
+    }
+    function aimFor(from) {
+      const tg = shotTarget();
+      const want = yawOf(tg.x - from.x, tg.z - from.z);
+      const body = s.phase === 'shooting' && s.shot ? s.shot.faceAt : s.facing;
+      return body + clamp(wrapPi(want - body), -T.maxAimYaw * DEG, T.maxAimYaw * DEG);
+    }
+    function beginShot() {
+      s.shot = { runT: 0, speedAt: s.speed, faceAt: s.facing };
+      s.aimYaw = aimFor(s.ball);
+      setPhase('shooting');
+    }
+    function plantPoint() {
+      const f = fwdOf(s.aimYaw), r = { x: -f.z, z: f.x };   // r = his right (+x when facing -z)
+      const side = foot === 'left' ? 1 : -1;                // right-footers plant left of the ball
+      return { x: s.ball.x - f.x * T.shotPlantBehind + r.x * T.shotPlantSide * side, z: s.ball.z - f.z * T.shotPlantBehind + r.z * T.shotPlantSide * side };
+    }
+    function buildKick() {
+      const S = (PK && PK.SURFACES && PK.SURFACES.inside) || { side: 1, top: 1, speed: 1, quality: 0.95, bias: 0 };
+      const sw = Math.min(T.sweetSpot + mods.sweetSpot, 0.99);
+      const over = (s.power > sw ? (s.power - sw) / (1 - sw) : 0) * (1 - extras.wobbleReduction);
+      const from = { x: s.ball.x, y: T.ballRadius, z: s.ball.z };
+      s.aimYaw = aimFor(from);
+      const tg = shotTarget();
+      const quality = clamp((S.quality || 0.95) - over * 0.5, 0, 1);
+      const speed = lerp(T.minSpeed, T.maxSpeed * mods.power, s.power) * lerp(0.85, 1, quality) + 0.25 * (s.shot ? s.shot.speedAt : 0);
+      // launch angle that carries the ball to the target height at that speed (gravity + ~12% for drag), then an
+      // overhit balloons it
+      const d = Math.max(3, Math.hypot(tg.x - from.x, tg.z - from.z));
+      const g = 9.81 * 1.12;
+      let pitch = Math.atan((tg.y - from.y) / d + g * d / (2 * speed * speed)) / DEG;
+      if (s.top > 0.8) pitch = Math.min(pitch, 1.5);         // the very top of the ball: skims along the grass
+      pitch = clamp(pitch + over * T.overhitLiftDeg, 0.5, 40);
+      // accuracy: running speed, an overhit, and aiming away from the way his body faces
+      const runF = clamp((s.shot ? s.shot.speedAt : s.speed) / T.sprintSpeed, 0, 1);
+      const offBody = Math.abs(wrapPi(s.aimYaw - (s.shot ? s.shot.faceAt : s.facing))) / (T.maxAimYaw * DEG);
+      const skill = clamp(0.7 + mods.accuracy, 0, 1);
+      const errDeg = (T.baseErrorDeg + T.runErrorDeg * runF + T.offBodyErrorDeg * offBody * offBody + over * T.overhitErrorDeg) * lerp(1.5, 0.4, skill);
+      const ea = rnd() * TAU, er = Math.sqrt(rnd()) * errDeg * DEG;
+      const yaw = s.aimYaw + Math.cos(ea) * er, p = pitch * DEG + Math.sin(ea) * er * 0.6;
+      const f = fwdOf(yaw);
+      const dir = { x: f.x * Math.cos(p), y: Math.sin(p), z: f.z * Math.cos(p) };
+      // a side-foot placement has a little natural spin (no deliberate curl in this mode): none added
+      const w = { x: 0, y: 0, z: 0 };
+      return {
+        velocity: { x: dir.x * speed, y: dir.y * speed, z: dir.z * speed }, angularVelocity: w, direction: dir, speed,
+        power: s.power, sidespin: 0, topspin: 0, knuckle: false, quality, surface: 'inside', overhit: over > 0, onTheRun: true,
+        target: tg, from,
+      };
+    }
+
+    // ---- main step
+    function start() { if (s.phase === 'ready') setPhase('dribble'); }
+    function update(dt) {
+      dt = Math.min(0.05, Math.max(0, dt || 0));
+      s.t += dt; s.phaseT += dt;
+      if (s.touch) { s.touch.t += dt; if (s.touch.t > 0.5) s.touch = null; }
+      if (s.charging) s.charge = Math.min(1, s.charge + dt / T.chargeTime);
+      const B = s.ball;
+      const ballOurs = s.phase === 'ready' || s.phase === 'dribble' || (s.phase === 'shooting' && !s.shot.contact);
+      // ball rolls and slows down on the grass
+      if (ballOurs) {
+        const bv = Math.hypot(B.vx, B.vz);
+        if (bv > 0) { const nv = Math.max(0, bv - T.ballDecel * dt); B.vx *= nv / bv; B.vz *= nv / bv; }
+        B.x += B.vx * dt; B.z += B.vz * dt; s.roll += Math.hypot(B.vx, B.vz) * dt / T.ballRadius;
+      }
+      const w = wish();
+      if (s.phase === 'dribble') {
+        const sprint = s.sprint || s.sprintKey || s.padSprint;
+        const top = sprint ? T.sprintSpeed : T.jogSpeed, want = w.m * (w.m < 0.45 ? T.walkSpeed / 0.45 * w.m / w.m : top) * (w.m < 0.45 ? 1 : 1);
+        const target = w.m < 0.45 ? T.walkSpeed * (w.m / 0.45) : lerp(T.jogSpeed * 0.6, top, (w.m - 0.45) / 0.55);
+        s.speed += clamp(target - s.speed, -T.decel * dt, T.accel * dt);
+        // turn towards the wish, slower when fast (a real body cannot snap round at a sprint)
+        // he runs to where the ball is going: when it is out of reach, steer partly onto it (a real player chases
+        // the ball he has pushed; the stick says where he WANTS to take it, the next touch takes it there)
+        let wy = w.yaw;
+        if (w.m > 0) {
+          const B2 = s.ball, lead = Math.hypot(B2.x - s.p.x, B2.z - s.p.z);
+          const fq = fwdOf(s.facing), sideOff = Math.abs((B2.x - s.p.x) * -fq.z + (B2.z - s.p.z) * fq.x);
+          if (lead > T.reachAhead * 0.8 || sideOff > 0.12) {
+            const ix = B2.x + B2.vx * 0.25 - s.p.x, iz = B2.z + B2.vz * 0.25 - s.p.z;
+            const toBall = yawOf(ix, iz), k = Math.max(clamp((lead - T.reachAhead * 0.8) / 1.2, 0, 1) * 0.85, clamp((sideOff - 0.12) / 0.3, 0, 1));
+            wy = s.facing + wrapPi(lerp(0, wrapPi(toBall - w.yaw), k) + w.yaw - s.facing);
+          }
+        }
+        if (w.m > 0) {
+          const rate = lerp(T.turnRateSlow, T.turnRateFast, clamp((s.speed - T.walkSpeed) / (T.sprintSpeed - T.walkSpeed), 0, 1));
+          const d = wrapPi(wy - s.facing);
+          s.facing += clamp(d, -rate * dt, rate * dt);
+        }
+        stepBody(dt);
+        touchLogic(w, sprint);
+      } else if (s.phase === 'shooting') {
+        const sh = s.shot;
+        if (!sh.strike) {
+          // run on to the ball (it keeps rolling), squaring up to the aim over the last strides
+          sh.runT += dt;
+          const pp = plantPoint();
+          const dx = pp.x - s.p.x, dz = pp.z - s.p.z, dist = Math.hypot(dx, dz);
+          // body squares up to the shot over the approach (never swings round to the plant point beside the ball)
+          s.facing += wrapPi(s.aimYaw - s.facing) * Math.min(1, dt * 6);
+          // he closes on the ball: a little faster than it rolls (it also slows on the grass)
+          const bs = Math.hypot(B.vx, B.vz);
+          const v = Math.max(3.2, Math.min(T.sprintSpeed + 0.6, Math.max(s.speed, bs + 1.4)));
+          s.speed += clamp(v - s.speed, -T.decel * dt, T.accel * 1.5 * dt);
+          const stepD = Math.min(dist, s.speed * dt);
+          if (dist > 1e-4) { s.p.x += dx / dist * stepD; s.p.z += dz / dist * stepD; }
+          advanceGait(stepD);
+          sh.plantDist = Math.max(0, dist - stepD);
+          if (sh.plantDist < 0.02 || sh.runT > T.maxRunToBall) {
+            sh.strike = true; sh.t = 0; sh.strikeFrom = { x: s.p.x, z: s.p.z };
+            // the ball stops rolling under the plant (he arrives on it)
+            B.vx *= 0.3; B.vz *= 0.3;
+          }
+        } else if (!sh.contact) {
+          sh.t += dt;
+          s.facing += wrapPi(s.aimYaw - s.facing) * Math.min(1, dt * 12);
+          s.speed = Math.max(0, s.speed - 14 * dt);
+          if (sh.t >= T.contactAt) {
+            sh.contact = true;
+            s.lastKick = buildKick();
+            onShot(s.lastKick);
+          }
+        } else {
+          sh.t += dt;
+          if (sh.t >= T.strikeDuration && !sh.follow) { sh.follow = true; sh.ft = 0; }
+          if (sh.follow) {
+            sh.ft += dt;
+            // carries on a step or two after the shot
+            const f = fwdOf(s.facing), v = Math.max(0, 2.2 * (1 - sh.ft / T.followDuration));
+            s.p.x += f.x * v * dt; s.p.z += f.z * v * dt;
+            if (sh.ft >= T.followDuration) setPhase('done');
+          }
+        }
+      }
+    }
+    function advanceGait(d) { s.gait = ((s.gait + d / cycleLen(Math.max(0.3, s.speed))) % 1 + 1) % 1; }
+    function stepBody(dt) {
+      const f = fwdOf(s.facing), d = s.speed * dt;
+      s.p.x += f.x * d; s.p.z += f.z * d;
+      const before = s.gait;
+      advanceGait(d);
+      s.gaitCrossed = crossed(before, s.gait);
+    }
+    // which foot comes through between two gait phases (0 = right foot strikes, 0.5 = left)
+    // the touch happens just before the strike, while the foot swings through: right at ~0.94, left at ~0.44
+    function crossed(a, b) {
+      const hit = x => (a <= b ? a < x && x <= b : a < x || x <= b);
+      // the kicker model mirrors the captured motion for a left-footer, so its gait phase 0 is then the LEFT foot
+      if (hit(T.touchPhaseR)) return foot === 'left' ? 'left' : 'right';
+      if (hit(T.touchPhaseL)) return foot === 'left' ? 'right' : 'left';
+      return null;
+    }
+    function idealAhead(sp) { return lerp(0.52, 0.36, clamp((sp - 1.5) / 1.5, 0, 1)); }
+    function touchLogic(w, sprint) {
+      const B = s.ball, f = fwdOf(s.facing), r = { x: -f.z, z: f.x };
+      const rx = B.x - s.p.x, rz = B.z - s.p.z;
+      const ahead = rx * f.x + rz * f.z, side = rx * r.x + rz * r.z;
+      const ideal = idealAhead(s.speed);
+      const ballDir = yawOf(B.vx, B.vz), ballSpd = Math.hypot(B.vx, B.vz);
+      const wantYaw = w.m > 0 ? w.yaw : s.facing;
+      const off = ballSpd > 0.2 ? Math.abs(wrapPi(wantYaw - ballDir)) : Math.PI;
+      // changing direction (a cut): he reaches for it with the next foot that comes through, a bit further away
+      const win = w.m > 0 && off > T.cutAngle ? 0.22 : T.touchWin;
+      const inBox = Math.abs(ahead - ideal) < win && Math.abs(side) < T.reachSide + (win > T.touchWin ? 0.15 : 0);
+      let footNow = s.t - (s.lastTouchT || -9) > 0.25 ? s.gaitCrossed : null;
+      // catching up on it between steps: shorten the stride (ease off) so the next footstep meets it, like a real
+      // dribbler does, instead of poking it with a foot that is behind him
+      if (!footNow && w.m > 0 && ahead < ideal - T.touchWin && ahead > 0.12 && Math.abs(side) < T.reachSide) {
+        s.speed = Math.max(0.8, s.speed - T.decel * 0.5 * (1 / 60)); return;
+      }
+      // right under him (or behind): must touch now or lose it
+      if (!footNow && w.m > 0 && ahead <= 0.12 && ahead > -0.25 && Math.abs(side) < T.reachSide && s.speed > 0.5 && s.t - (s.lastTouchT || -9) > 0.2) {
+        // the foot that is further forward right now
+        const dR = Math.abs(wrapPi((s.gait - T.touchPhaseR) * TAU)), dL = Math.abs(wrapPi((s.gait - T.touchPhaseL) * TAU));
+        footNow = (dR < dL) === (foot !== 'left') ? 'right' : 'left';
+      }
+      if (!footNow || !inBox && !(ahead < ideal - T.touchWin && ahead > -0.25)) return;
+      if (ballSpd > s.speed + 0.4 && off < T.cutAngle && ahead > 0.3) return;   // already running away nicely: let it roll
+      // how hard: so that, if he keeps his pace, the ball rolls out and comes back to the same spot in front of him
+      // exactly N footsteps later (a real dribbler times the next touch the same way). Bigger N when sprinting.
+      const vp = Math.max(s.speed, 1.0);
+      const N = vp < T.walkSpeed + 0.3 ? 2 : (sprint ? 5 : 3);
+      const half = cycleLen(vp) / (2 * vp);                    // seconds per footstep
+      const tN = N * half;
+      const v = w.m > 0 ? vp + T.ballDecel * tN / 2 : s.speed * 0.6 + 0.2;
+      // a touch turns the ball at most this far from where he is facing; the rest of the turn needs the next touch
+      const maxTurn = (sprint ? 22 : s.speed < T.walkSpeed + 0.3 ? 60 : 38) * DEG;
+      const d = fwdOf(s.facing + clamp(wrapPi(wantYaw - s.facing), -maxTurn, maxTurn));
+      B.vx = d.x * v; B.vz = d.z * v;
+      // the ball sits exactly in front of the touching foot's toes at the touch (a few cm at most), never through his legs
+      const sideTo = clamp(side, -0.12, 0.12);
+      B.x = s.p.x + f.x * ideal + r.x * sideTo; B.z = s.p.z + f.z * ideal + r.z * sideTo;
+      s.touch = { t: 0, foot: footNow }; s.lastTouchFoot = footNow; s.lastTouchT = s.t; s.touches++;
+      onTouch({ foot: footNow, speed: v });
+    }
+
+    // ---- keyboard / pad
+    const KEYMAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
+    function onKeyDown(e) {
+      if (KEYMAP[e.code]) { s.keys[KEYMAP[e.code]] = true; e.preventDefault && e.preventDefault(); }
+      else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') s.sprintKey = true;
+      else if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) { startCharge(); e.preventDefault && e.preventDefault(); }
+    }
+    function onKeyUp(e) {
+      if (KEYMAP[e.code]) s.keys[KEYMAP[e.code]] = false;
+      else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') s.sprintKey = false;
+      else if (e.code === 'Space' || e.code === 'Enter') releaseCharge();
+    }
+    let keyTarget = null;
+    function attachKeys(target) { detachKeys(); keyTarget = target || window; keyTarget.addEventListener('keydown', onKeyDown); keyTarget.addEventListener('keyup', onKeyUp); }
+    function detachKeys() { if (keyTarget) { keyTarget.removeEventListener('keydown', onKeyDown); keyTarget.removeEventListener('keyup', onKeyUp); keyTarget = null; } s.keys = {}; s.sprintKey = false; }
+    let padShoot = false;
+    function pollGamepad() {
+      const pads = (typeof navigator !== 'undefined' && navigator.getGamepads) ? navigator.getGamepads() : [];
+      const gp = pads && Array.from(pads).find(p => p && p.connected);
+      if (!gp) return;
+      const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+      if (Math.hypot(ax, ay) > 0.15) setMove(ax, -ay); else if (!s.touchStick) setMove(0, 0);
+      const btn = i => gp.buttons[i] && gp.buttons[i].pressed;
+      s.padSprint = btn(7) || btn(5);
+      const sh = btn(0);
+      if (sh && !padShoot) startCharge(); else if (!sh && padShoot) releaseCharge();
+      padShoot = sh;
+    }
+
+    function getState() {
+      const B = s.ball, sh = s.shot;
+      const ballOurs = s.phase === 'ready' || s.phase === 'dribble' || (s.phase === 'shooting' && !(sh && sh.contact));
+      let kPhase = 'walk', t01 = 0;
+      if (s.phase === 'ready') kPhase = 'idle';
+      else if (s.phase === 'shooting') {
+        if (!sh.strike) kPhase = sh.plantDist != null && sh.plantDist < 1.3 ? 'runup' : 'walk';
+        else if (!sh.follow) { kPhase = 'strike'; t01 = clamp(sh.t / T.strikeDuration, 0, 1); }
+        else { kPhase = 'follow'; t01 = clamp(sh.ft / T.followDuration, 0, 1); }
+      } else if (s.phase === 'done') kPhase = 'idle';
+      return {
+        phase: s.phase, time: s.t, touches: s.touches,
+        charging: s.charging, power: s.charging ? s.charge : s.power, sweetSpot: Math.min(T.sweetSpot + mods.sweetSpot, 0.99), spin: { side: s.side, top: s.top },
+        speed: s.speed, sprint: !!(s.sprint || s.sprintKey || s.padSprint),
+        ballOwned: ballOurs,
+        ball: { x: B.x, y: T.ballRadius, z: B.z, vel: { x: B.vx, y: 0, z: B.vz },
+          // rolling without slipping: w = (up x v) / r
+          spin: { x: B.vz / T.ballRadius, y: 0, z: -B.vx / T.ballRadius } },
+        kicker: {
+          x: s.p.x, z: s.p.z, facing: s.facing, phase: kPhase, t01, speed: s.speed, foot,
+          gait: kPhase === 'walk' || kPhase === 'runup' ? s.gait : null,
+          touch: s.touch ? { foot: s.touch.foot, t: s.touch.t } : null,
+          aimFacing: s.phase === 'shooting' ? s.aimYaw : s.facing,
+          plantDist: s.phase === 'shooting' && sh && !sh.strike ? sh.plantDist : (kPhase === 'runup' ? 0 : null),
+          ball: { x: B.x, z: B.z },
+        },
+        lastKick: s.lastKick,
+      };
+    }
+    return {
+      start, update, getState, setMove, setSprint, setSpin, setFoot, setGear, setExtras, startCharge, releaseCharge,
+      attachKeys, detachKeys, pollGamepad,
+      get tuning() { return T; },
+      _s: s,
+    };
+  }
+  globalThis.GFDribble = { create, TUNING: T };
 })();
 
 </script>
@@ -2326,6 +2810,14 @@ const DIFFICULTY = {
 // Wall stages: early keepers face static metal mannequins; the jumping player wall comes in later stages.
 DIFFICULTY.easy.wallType = 'mannequin'; DIFFICULTY.normal.wallType = 'mannequin';
 DIFFICULTY.hard.wallType = 'players';   DIFFICULTY.legend.wallType = 'players';
+// American penalties (one-on-one from 32 m, 8 s): how he comes out. rush/lat = m/s forwards / across,
+// read = s before he reacts to what the dribbler does, reach = m he can smother from, margin = s he needs to be sure
+// he gets there first, spread = chance he goes down in a block when the dribbler gets close (early = easier to round),
+// maxOut = m off his line, minGap = closest he stands off the ball while it is under control.
+DIFFICULTY.easy.so   = { rush: 4.6, lat: 3.4, read: 0.36, reach: 0.95, margin: 0.25, spread: 0.55, maxOut: 4.5, minGap: 2.6, blockDist: 2.8 };
+DIFFICULTY.normal.so = { rush: 5.4, lat: 4.1, read: 0.27, reach: 1.10, margin: 0.15, spread: 0.55, maxOut: 5.5, minGap: 2.3, blockDist: 2.4 };
+DIFFICULTY.hard.so   = { rush: 6.1, lat: 4.8, read: 0.21, reach: 1.25, margin: 0.08, spread: 0.60, maxOut: 5.5, minGap: 2.0, blockDist: 2.1, diveSpeed: 2.9, diveReach: 2.5 };
+DIFFICULTY.legend.so = { rush: 6.6, lat: 5.3, read: 0.16, reach: 1.40, margin: 0.03, spread: 0.65, maxOut: 6.0, minGap: 1.8, blockDist: 1.9, diveSpeed: 3.0, diveReach: 2.55 };
 function mk(reactionTime, reactionJitter, predictionError, guessChance, wrongGuessPenalty,
             maxDiveReach, diveSpeed, standingReachHeight, catchSkill, positioningError, wallShift, fingertip, wallJumpChance) {
   return { depthOffLine: 1.0, wallJumpChance, reactionTime, reactionJitter, predictionError, guessChance, wrongGuessPenalty,
@@ -2380,6 +2872,12 @@ function groundAware(path, step, r) {
   return out;
 }
 
+function segDist(p, a, b) {   // ground distance from p to the segment a-b
+  const abx = b.x - a.x, abz = b.z - a.z, L2 = abx * abx + abz * abz;
+  const t = L2 > 1e-9 ? clamp(((p.x - a.x) * abx + (p.z - a.z) * abz) / L2, 0, 1) : 0;
+  return Math.hypot(p.x - a.x - abx * t, p.z - a.z - abz * t);
+}
+
 function mulberry32(seed) {
   let s = seed >>> 0;
   const next = (st) => {
@@ -2432,6 +2930,8 @@ class Goalkeeper {
   }
 
   reset() {
+    if (this.dFK) { this.d = this.dFK; this.dFK = null; }   // back from a shootout
+    this.mode = null;
     this.state = 'idle';
     this.time = 0;
     this.samples = [];
@@ -2462,11 +2962,221 @@ class Goalkeeper {
   }
   onRunUp() { if (this.state === 'positioning' || this.state === 'idle') this.state = 'set'; }
   onKick() {
+    if (this.mode === 'shootout') return this.soOnKick();
     if (this.state === 'reading' || this.state === 'saving' || this.state === 'recovering') return;
     this.guess = this.rollGuess(this.rng);
     this.state = 'reading';
     this.kickAt = this.time;
     this.timer = Math.max(0.05, this.d.reactionTime + (this.rng() * 2 - 1) * this.d.reactionJitter);
+  }
+
+  // ---------------------------------------------------------------- American penalties (one-on-one)
+  // He reacts only to what he sees (ball, dribbler) after a reading delay, never to the player's input.
+  setupShootout({ ballPos, so }) {
+    this.reset();
+    this.mode = 'shootout';
+    this.so = { react: 0.75, ...(this.d.so || DIFFICULTY.normal.so), ...(so || {}) };
+    // dives from close range: the free-kick presets of the best keepers cover the whole goal from 6 m out,
+    // so they are capped here (restored by the next setupFreeKick)
+    this.dFK = this.d;
+    this.d = { ...this.d, diveSpeed: Math.min(this.d.diveSpeed, this.so.diveSpeed ?? 9), maxDiveReach: Math.min(this.d.maxDiveReach, this.so.diveReach ?? 9) };
+    this.ballSpot = v3(ballPos.x, 0, ballPos.z);
+    this.pos = v3(0, 0, 0.3);
+    this.vel = v3();
+    this.seen = [];             // what he has seen: [{t, b:{x,z}, c:{x,z}, cs}] (read with a delay)
+    this.looseFor = 0; this.blockRolled = false; this.soTimer = 0; this.soTarget = null; this.soSide = 1;
+    this.state = 'so-track';
+    this.pose.z = this.pos.z;
+    return { wall: { players: [], coveredSide: 0, jumps: false, jumpDelay: 0 }, keeperTarget: { ...this.pos } };
+  }
+
+  soSeen(delay) {               // the newest snapshot at least `delay` s old
+    const t = this.time - delay;
+    for (let i = this.seen.length - 1; i >= 0; i--) if (this.seen[i].t <= t) return this.seen[i];
+    return this.seen[0];
+  }
+
+  // Where he wants to stand: on the line from the ball to the middle of the goal, as far out as is safe.
+  soTargetFor(b) {
+    const S = this.so, W = this.goalWidth;
+    const bl = sub(v3(-W / 2, 0, 0), v3(b.x, 0, b.z)), br = sub(v3(W / 2, 0, 0), v3(b.x, 0, b.z));
+    const nl = Math.hypot(bl.x, bl.z), nr = Math.hypot(br.x, br.z);
+    let dx = bl.x / nl + br.x / nr, dz = bl.z / nl + br.z / nr; const n = Math.hypot(dx, dz) || 1; dx /= n; dz /= n;
+    const distB = Math.hypot(b.x, b.z);
+    const gap = Math.max(S.minGap, 0.42 * distB);
+    const out = clamp(distB - gap, 0.3, S.maxOut);
+    const along = Math.max(0, distB - out);
+    return v3(clamp(b.x + dx * along, -W / 2 + 0.4, W / 2 - 0.4), 0, Math.max(0.3, b.z + dz * along));
+  }
+
+  soMove(target, dt, speed) {   // accelerate toward a point; across is slower than forwards/back
+    const S = this.so, d = sub(target, this.pos); d.y = 0;
+    const L = Math.hypot(d.x, d.z);
+    let want = L > 0.02 ? mul(d, Math.min(speed, L * 4) / L) : v3();
+    want.x = clamp(want.x, -S.lat, S.lat);
+    const acc = 14 * dt, dv = sub(want, this.vel), dl = Math.hypot(dv.x, dv.z);
+    if (dl > acc) { dv.x *= acc / dl; dv.z *= acc / dl; }
+    this.vel = v3(this.vel.x + dv.x, 0, this.vel.z + dv.z);
+    this.pos = v3(this.pos.x + this.vel.x * dt, 0, Math.max(0.2, this.pos.z + this.vel.z * dt));
+  }
+
+  updateShootout(dt, ball) {
+    const events = [], S = this.so;
+    this.time += dt;
+    if (ball) this.sample(ball);
+    const b = ball ? ball.pos : v3(0, 0.11, 32), bv = ball ? ball.vel : v3();
+    const c = (ball && ball.carrier) || { x: b.x, z: b.z + 0.6, speed: 0 };
+    this.seen.push({ t: this.time, b: { x: b.x, z: b.z }, bv: { x: bv.x, z: bv.z }, c: { x: c.x, z: c.z }, cs: c.speed || 0 });
+    while (this.seen.length > 90) this.seen.shift();
+    const seen = this.soSeen(S.read);
+    const K = this.pos, dKB = Math.hypot(b.x - K.x, b.z - K.z), dCB = Math.hypot(b.x - c.x, b.z - c.z);
+    const won = () => { this.state = 'so-held'; this.soTimer = 0; this.vel = v3(); events.push({ type: 'smother', contact: { ...b } }); };
+
+    if (this.state === 'so-track') {
+      // ball dribbled straight into him: he has it
+      if (dKB < 0.55 && b.y < 0.6) { won(); }
+      else {
+        // a heavy touch: the ball is loose. Once he has seen it, go if he will get there clearly first.
+        const loose = dCB > 1.1 && Math.hypot(bv.x, bv.z) < 14;
+        this.looseFor = loose ? this.looseFor + dt : 0;
+        if (this.looseFor >= S.read) {
+          for (let t = 0; t <= 1.0; t += 0.05) {
+            const P = v3(b.x + bv.x * t, 0, b.z + bv.z * t);
+            const tk = Math.max(0, Math.hypot(P.x - K.x, P.z - K.z) - S.reach) / S.rush + 0.1;
+            const tp = Math.max(0, Math.hypot(P.x - c.x, P.z - c.z) - 0.5) / Math.max((c.speed || 0) + 1.5, 6);
+            if (tk <= t + 0.05 && tk < tp - S.margin) { this.state = 'so-rush'; this.soTarget = P; break; }
+          }
+        }
+        // close and still under control. What he does depends on what he saw a moment ago:
+        //  - the dribbler cuts across him: he goes down at the feet, toward where the ball is heading
+        //  - straight at him: a block (spread) with some chance, else he stays up and waits for a poke
+        const dKC = Math.hypot(c.x - K.x, c.z - K.z);
+        if (this.state === 'so-track' && dKC < S.blockDist + 1.5 && dCB < 1.1) {
+          const lead = S.read + 0.28, P = v3(seen.b.x + seen.bv.x * lead, 0, seen.b.z + seen.bv.z * lead);
+          const toBallDir = v3(seen.c.x - K.x, 0, seen.c.z - K.z), tl = Math.hypot(toBallDir.x, toBallDir.z) || 1;
+          const across = Math.abs((seen.bv.x * toBallDir.z - seen.bv.z * toBallDir.x) / tl);   // speed across his line of sight
+          if (across > 2.5 && Math.hypot(P.x - K.x, P.z - K.z) < S.reach + 1.0) this.soStartDive(P);
+          else if (dKC < S.blockDist) {
+            if (!this.blockRolled) { this.blockRolled = true; this.blockGo = this.rng() < S.spread; }
+            if (this.blockGo) { this.state = 'so-block'; this.soTimer = 0; this.soSide = b.x >= K.x ? 1 : -1; this.vel = v3(); }
+          }
+        }
+        if (dKC > S.blockDist + 3) this.blockRolled = false;
+        // poke: the ball is nearer his reach than the dribbler's foot
+        if (this.state === 'so-track' && dKB < S.reach && b.y < 0.5 && dKB + 0.25 < dCB) this.soStartDive(b);
+        if (this.state === 'so-track') {
+          // narrow the angle from what he saw a moment ago; ease off when the dribbler is close (set to react)
+          const tgt = this.soTargetFor(seen.b);
+          const near = Math.hypot(seen.c.x - K.x, seen.c.z - K.z);
+          const sp = near < 9 ? S.rush * lerp(0.45, 1, clamp((near - 3) / 6, 0, 1)) : S.rush;
+          this.soMove(tgt, dt, sp);
+        }
+      }
+    } else if (this.state === 'so-rush') {
+      this.soMove(this.soTarget, dt, S.rush);
+      if (dKB < S.reach && b.y < 0.6) this.soStartDive(b);
+      else if (Math.hypot(this.soTarget.x - K.x, this.soTarget.z - K.z) < 0.3 || dCB < 0.6) {
+        // got there but no ball (the dribbler took it back): commit anyway if it is close, else hold
+        if (dKB < S.reach + 0.6) this.soStartDive(b);
+        else { this.state = 'so-track'; this.looseFor = 0; }
+      }
+    } else if (this.state === 'so-dive') {
+      // going down at the feet: body flat along the line to the ball, gloves first. He wins it if the ball
+      // is in the way of his body or gloves while he goes down.
+      this.soTimer += dt;
+      const D = this.soDive, u = Math.min(1, this.soTimer / D.T), e = 1 - Math.pow(1 - u, 2);
+      const hands = v3(lerp(D.h0.x, D.h1.x, e), 0, lerp(D.h0.z, D.h1.z, e));
+      this.pos = v3(lerp(D.b0.x, D.b1.x, e), 0, Math.max(0.2, lerp(D.b0.z, D.b1.z, e)));
+      if (b.y < 0.6 && segDist(b, this.pos, hands) < 0.42) won();
+      else if (u >= 1) { this.state = 'so-down'; this.soTimer = 0; }
+    } else if (this.state === 'so-block') {
+      // spread on the grass, one knee down, arms and the other leg wide: blocks anything low near him
+      this.soTimer += dt;
+      if (Math.abs(b.x - K.x) < 1.45 && Math.abs(b.z - K.z) < 0.55 && b.y < 0.6) won();
+      else if (this.soTimer > 1.0) { this.state = 'so-up'; this.soTimer = 0; }
+    } else if (this.state === 'so-down') {
+      this.soTimer += dt;   // on the grass after missing it: the goal is open
+      if (this.soTimer > 1.0) { this.state = 'so-up'; this.soTimer = 0; }
+    } else if (this.state === 'so-up') {
+      this.soTimer += dt;
+      if (this.soTimer > 0.55) { this.state = 'so-track'; this.looseFor = 0; }
+    } else if (this.state === 'so-held') {
+      this.soTimer += dt;
+    }
+    this.updatePoseShootout(dt, b);
+    return events;
+  }
+
+  soStartDive(P) {
+    const K = this.pos, S = this.so;
+    let dx = P.x - K.x, dz = P.z - K.z; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+    const reach = Math.min(L, S.reach + 1.0);                 // how far his gloves get from where he stands
+    const h1 = v3(K.x + dx * reach, 0, K.z + dz * reach);
+    this.soDive = { T: 0.3, b0: { ...K }, b1: v3(h1.x - dx * 0.8, 0, h1.z - dz * 0.8), h0: v3(K.x + dx * 0.3, 0, K.z + dz * 0.3), h1 };
+    this.soTarget = { ...P }; this.soSide = Math.abs(dx) > 0.15 ? Math.sign(dx) : (this.soSide || 1);
+    this.state = 'so-dive'; this.soTimer = 0; this.vel = v3();
+  }
+
+  // the shot: read it from wherever he stands; running at it costs a little reaction time
+  soOnKick() {
+    const S = this.so, moving = Math.hypot(this.vel.x, this.vel.z);
+    const behind = this.samples.length && this.samples[this.samples.length - 1].p.z < this.pos.z - 0.2;
+    this.blocking = this.state === 'so-block' || this.state === 'so-down' || this.state === 'so-dive';
+    if (this.state === 'so-held') return;
+    if (behind || this.state === 'so-down' || this.state === 'so-up') { this.state = 'so-beaten'; return; }
+    this.guess = 0;
+    this.kickAt = this.time;
+    this.state = 'reading';
+    // close up he reacts on reflex (shorter than reading a free kick), slower if he was still moving
+    this.timer = this.blocking ? 99 : Math.max(0.05, S.react * this.d.reactionTime + (this.rng() * 2 - 1) * this.d.reactionJitter + Math.min(0.12, 0.12 * moving / S.rush));
+  }
+
+  // A shot that hits him before he has dived (point-blank or while spread on the grass) is blocked.
+  soBodyBlock(ball) {
+    const s = this.samples[this.samples.length - 1], K = this.pos, b = ball.pos;
+    if (!s || this.state === 'saving' && this.plan && this.plan.elapsed > 0.05) return null;
+    const crossed = s.p.z > K.z && b.z <= K.z + 0.05;
+    const spread = this.blocking;
+    const wide = spread ? 1.45 : 0.4, high = spread ? 0.7 : 1.75;
+    if (!crossed || Math.abs(b.x - K.x) > wide || b.y > high) { this.sample(ball); return null; }
+    const sp = len(ball.vel), side = b.x >= K.x ? 1 : -1;
+    const ballVelocity = v3(side * 0.35 * sp, 0.15 * sp, 0.3 * sp);
+    this.plan = { type: spread ? 'kneel' : 'catch', side, hand: { ...b }, result: 'parried', ballVelocity, contact: { ...b },
+      timeToBall: 0.01, elapsed: 0.01, from: { ...this.pos }, reachable: true, done: true };
+    this.state = 'recovering'; this.timer = this.recoverTime;
+    return { type: 'saveResolved', result: 'parried', contact: { ...b }, ballVelocity };
+  }
+
+  updatePoseShootout(dt, b) {
+    const pose = this.pose, st = this.state, K = this.pos;
+    const ease = (cur, tgt, k) => cur + (tgt - cur) * Math.min(1, k * dt);
+    const smooth = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+    const anim = pose.anim || (pose.anim = { phase: 'idle', t: 0, side: 1, saveType: null, result: null, hand: v3(), look: v3(0, 0.11, 20), shuffle: 0 });
+    const set = (phase, t) => { anim.phase = phase; anim.t = clamp(t, 0, 1); };
+    anim.look = { ...b }; anim.result = null; anim.willCatch = true;
+    pose.state = st; pose.x = K.x; pose.z = K.z;
+    pose.facing = Math.atan2(b.x - K.x, b.z - K.z) * 0.8;
+    const speed = Math.hypot(this.vel.x, this.vel.z);
+    if (st === 'so-track' || st === 'so-rush') {
+      anim.saveType = null; anim.shuffle = clamp(this.vel.x / 3, -1, 1);
+      pose.y = ease(pose.y || 1, 1, 8); pose.lean = ease(pose.lean, 0, 8);
+      pose.crouch = ease(pose.crouch, speed > 3 ? 0.3 : 0.62, 6); pose.armsUp = ease(pose.armsUp, speed > 3 ? 0.15 : 0.3, 6);
+      set(speed > 0.4 ? 'walk' : 'set', (this.time * 2) % 1);
+    } else if (st === 'so-dive' || st === 'so-held' || st === 'so-down') {
+      const s = this.soSide; anim.side = s; anim.saveType = 'diveLow'; anim.hand = this.soDive ? { x: this.soDive.h1.x, y: 0.15, z: this.soDive.h1.z } : { x: K.x + s * 0.75, y: 0.15, z: K.z - 0.1 };
+      if (st === 'so-dive') { const u = smooth(this.soTimer / (this.soDive ? this.soDive.T : 0.3)); pose.y = lerp(0.7, 0.26, u); pose.lean = s * lerp(0.3, 1.5, u); pose.crouch = lerp(0.7, 0.05, u); set('dive', 0.6 + 0.4 * u); }
+      else { pose.y = 0.24; pose.lean = s * 1.55; anim.result = st === 'so-held' ? 'caught' : null; set(st === 'so-held' ? 'hold' : 'ground', Math.min(1, this.soTimer)); }
+    } else if (st === 'so-block') {
+      anim.side = this.soSide; anim.saveType = 'spread'; pose.y = 1; pose.lean = 0; pose.crouch = ease(pose.crouch, 0.9, 12);
+      set('spread', Math.min(1, this.soTimer / 0.2));
+    } else if (st === 'so-up') {
+      pose.y = lerp(0.24, 1, smooth(this.soTimer / 0.55)); pose.lean = (pose.lean || 0) * (1 - Math.min(1, dt * 6)); pose.crouch = 0.6;
+      anim.side = this.soSide; set('getup', this.soTimer / 0.55);
+    } else if (st === 'so-beaten') {
+      // turned: runs back toward the goal, too late
+      this.soMove(v3(clamp(b.x, -3, 3), 0, 0.3), dt, this.so.rush);
+      pose.x = this.pos.x; pose.z = this.pos.z; pose.crouch = 0.3; pose.y = 1; pose.lean = 0; set('walk', 0);
+    }
   }
 
   // ---------------------------------------------------------------- wall
@@ -2514,6 +3224,10 @@ class Goalkeeper {
 
   // ---------------------------------------------------------------- per frame
   update(dt, ball, predictPath) {
+    if (this.mode === 'shootout' && this.state.startsWith('so-')) return this.updateShootout(dt, ball);
+    if (this.mode === 'shootout' && (this.state === 'reading' || this.state === 'saving') && ball) {
+      const ev = this.soBodyBlock(ball); if (ev) { this.time += dt; this.updatePose(dt, ball); return [ev]; }
+    }
     const events = [];
     this.time += dt;
     this.predictPath = predictPath;
@@ -2682,6 +3396,8 @@ class Goalkeeper {
         : mul(v3(side * 0.45, 0.10, 0.30), s * (0.8 + 0.3 * this.rng())); // wide and back out
     }
 
+    // one-on-one: off his line he can't reach a chip over his head (no free-kick shot is affected: mode is unset there)
+    if (this.mode === 'shootout' && truth.keeperPoint.y > d.standingReachHeight + 0.35 && this.pos.z > 2) result = 'missed';
     this.plan = { type, side, hand, result, ballVelocity, contact: truth.keeperPoint,
       timeToBall: Math.max(truth.timeToKeeper, 0.01), elapsed: 0,
       from: { ...this.pos }, reachable: result !== 'missed' };
@@ -2840,6 +3556,9 @@ class Goalkeeper {
     anim.shuffle = ease(anim.shuffle || 0, dt > 0 ? clamp((pose.x - prevX) / dt / this.walkSpeed, -1, 1) : 0, 10);
     pose.lean = ease(pose.lean, 0, 8);
     pose.y = ease(pose.y || 1.0, 1.0, 8);
+    if (this.state === 'reading' && this.mode === 'shootout' && this.blocking) {
+      pose.crouch = ease(pose.crouch, 0.9, 12); set('spread', 1); return;   // stays down in his block
+    }
     if (this.state === 'reading') {
       // split step on the kick: a little hop, landing wide and low, weight toward any guessed side
       const since = this.time - (this.kickAt ?? this.time);
@@ -7905,7 +8624,7 @@ THREE.GLTFLoader = GLTFLoader;
     rot('neck', -run.lean * 0.5, -run.twist * 0.5 - run.hipsYaw * 0.5, 0);   // keep the eyes on the ball
     dropHips(run.drop);
     }
-    var stride = 0, last = null, clock = 0, speed = 0, yawShown = null, wRunShown = 0, turnStep = 0, yawRate = 0;
+    var stride = 0, last = null, clock = 0, speed = 0, yawShown = null, wRunShown = 0, turnStep = 0, yawRate = 0, lastPhase = null;
     var TAU = Math.PI * 2;
     function wrapPi(a) { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; }
     function rotHips(yaw) { rot('Hips', 0, yaw, 0); }
@@ -8335,10 +9054,14 @@ THREE.GLTFLoader = GLTFLoader;
       last = { x: x, z: z };
       // a jump (placed somewhere new, e.g. kick spot -> stadium hub) is not running: reset instead of a speed spike
       if (dt > 0 && moved > Math.max(0.6, dt * 15)) { moved = 0; speed = 0; yawShown = null; }
-      if (k.phase === 'walk' && k.speed != null && dt > 0) speed += (Math.min(+k.speed || 0, moved / dt + 0.5) - speed) * Math.min(1, dt * 10);
+      if ((k.phase === 'walk' || k.phase === 'dribble') && k.speed != null && dt > 0) speed += (Math.min(+k.speed || 0, moved / dt + 0.5) - speed) * Math.min(1, dt * 10);
       else if (dt > 0) speed += (moved / dt - speed) * Math.min(1, dt * 10); // smoothed m/s
       var sf = Math.max(0.35, Math.min(1.2, speed / 4.5));          // how hard he is running
-      var phase = k.phase || 'idle', t = clamp01(k.t01 || 0);
+      // 'dribble' (American penalties): the walk/run with the ball, its gait phase driven by player/dribble.js (k.gait,
+      // 0..1, 0 = right foot strikes) so each ball touch lands on a real footstep; k.touch = { foot, t } flicks that foot
+      var phase = k.phase === 'dribble' ? 'walk' : (k.phase || 'idle'), t = clamp01(k.t01 || 0);
+      var gaitIn = k.gait != null && isFinite(k.gait) ? k.gait : null;
+      var prevPhase = lastPhase; lastPhase = phase;
       // distance still to run to the plant (from player-kick; estimated from the ball if missing)
       var dPlant = k.plantDist != null ? k.plantDist
         : (k.ball ? Math.max(0, Math.hypot(k.ball.x - x, k.ball.z - z) - 0.55) : 9);
@@ -8346,6 +9069,7 @@ THREE.GLTFLoader = GLTFLoader;
       // pacing out the run-up walks backwards, so the cycle runs in reverse
       var runStride = MC.runStride * (0.55 + 0.45 * Math.min(1, sf));
       if (phase === 'runup') {
+        if (gaitIn != null && prevPhase !== 'runup') stride = gaitIn * TAU;   // shot on the run: carry on the dribble's step
         stride += moved / runStride * TAU;
         // adjust the last strides (like a real taker) so the legs arrive in step with the captured final stride
         var dA = dPlant - dSw0;
@@ -8358,11 +9082,12 @@ THREE.GLTFLoader = GLTFLoader;
         // free walking/running (hub). Walk (captured, ~1.2 m/s, shorter steps when slower) cross-fades into the
         // captured jog/run from ~1.7 to ~2.9 m/s (about 2.9 steps a second, longer strides when faster, run 6 m/s).
         // The cycle advances by ground covered, so the planted foot stays put.
-        var spW = Math.max(0, speed);
+        var spW = Math.max(0, gaitIn != null && k.speed != null ? +k.speed : speed);
         wRunShown = smooth((spW - 1.7) / 1.2);
         var walkLen = MC.walkStride * (0.62 + 0.38 * Math.min(1.25, spW / 1.2));
         var runLen = Math.max(1.1, Math.min(4.2, spW / 1.45));
         stride += moved / lerp(walkLen, runLen, wRunShown) * TAU;
+        if (gaitIn != null) stride = gaitIn * TAU;
         // turning on the spot: small steps instead of the feet spinning on the grass
         if (dt > 0 && yawShown !== null && spW < 1) {
           var tgt = Math.PI - (k.facing != null ? k.facing : 0), dy = Math.abs(wrapPi(tgt - yawShown)) * (1 - Math.exp(-dt * 14));
@@ -8481,6 +9206,12 @@ THREE.GLTFLoader = GLTFLoader;
           var bank = Math.max(-0.28, Math.min(0.28, -yawRate * Math.min(speed, 6) * 0.035));   // +side leans right; +yawRate turns left
           if (bank) lean(0, bank, 0);
           MC.blendFromSnap(wW);
+        }
+        // a touch on the ball: the touching foot turns out (inside of the foot) and the toes come up, for ~0.25 s
+        if (k.touch && k.touch.t < 0.3) {
+          var tw = Math.sin(Math.PI * clamp01(k.touch.t / 0.28)), ts = k.touch.foot === 'left' ? 'Left' : 'Right';
+          gain = 1; rot(ts + 'UpLeg', 0, (ts === 'Left' ? 0.35 : -0.35) * tw, 0); footPitch(ts, -0.25 * tw);
+          rot('neck', 0.15 * tw, 0, 0);   // eyes on the ball
         }
         // the head leads a turn: eyes go where he is about to walk
         gain = 1; var look = Math.max(-0.6, Math.min(0.6, yawAhead * 0.6));
@@ -8654,7 +9385,8 @@ THREE.GLTFLoader = GLTFLoader;
       else if (ph === 'load') hipsY = lerp(hipsH - legDrop, (p.y == null ? 1 : p.y) * hipsH, smooth(u));   // push off from the crouch, no pop-up
       else {
         var drop = (thigh + shin) * (1 - Math.cos(1.25 * crouch)) + 0.05 * crouch;   // ready stance: hips ~0.75 m
-        if (ph === 'kneel') drop = lerp(drop, hipsH - 0.46, smooth(u * 1.5));   // one knee on the grass
+        if (ph === 'kneel') drop = lerp(drop, hipsH - 0.46, smooth(u * 1.5));
+        if (ph === 'spread') drop = lerp(drop, hipsH - 0.5, smooth(u));   // block: down on one knee, the other leg out wide   // one knee on the grass
         hipsY = hipsH - drop + ((p.y || 1) - 1);
         if (ph === 'set' || ph === 'idle') hipsY += Math.sin(t * 7) * 0.006;   // light bounce on the toes
       }
@@ -8668,7 +9400,7 @@ THREE.GLTFLoader = GLTFLoader;
       for (var k in B) resetBone(k);
 
       // ---- torso
-      var fwd = airborne ? 0.05 : 0.45 * crouch + (ph === 'kneel' ? 0.35 * u : 0) + (ph === 'catch' ? 0.1 : 0);
+      var fwd = airborne ? 0.05 : 0.45 * crouch + (ph === 'kneel' ? 0.35 * u : 0) + (ph === 'spread' ? 0.2 : 0) + (ph === 'catch' ? 0.1 : 0);
       var side = 0;
       if (ph === 'dive') side = -sM * 0.18 * smooth(u * 2);          // curve the body toward the ball
       if (ph === 'load') side = sM * 0.08 * u;
@@ -8735,6 +9467,11 @@ THREE.GLTFLoader = GLTFLoader;
           tf.x = lerp(tf.x, a.hand.x, k2); tf.z = lerp(tf.z, pz + 0.3, k2); tf.y = lerp(tf.y, 0.2 + ankleH * 0.5, k2) + Math.sin(k2 * Math.PI) * 0.06;
           trapFoot = tf;
         } else trapFoot = null;
+        if (ph === 'spread') {                           // one knee down behind, the other leg stretched out to the side
+          var outF = s > 0 === leftSign > 0 ? fL : fR, kneeF = outF === fL ? fR : fL, k3 = smooth(u);
+          outF.x = px + s * lerp(0.3, 0.95, k3); outF.z = pz + 0.1;
+          kneeF.z = pz - 0.4 * k3; kneeF.y = ankleH + 0.02; kneeF.x = px - s * 0.15;
+        }
         if (ph === 'kneel') {                            // drop the far knee, front foot stays, scoop low
           var back = s > 0 === leftSign > 0 ? fR : fL;
           back.z = pz - 0.45 * smooth(u); back.y = ankleH + 0.02; back.x = lerp(back.x, px + s * 0.05, 0.6 * smooth(u));   // back knee turned in behind the front heel
@@ -8792,6 +9529,9 @@ THREE.GLTFLoader = GLTFLoader;
         tL = v(0.15 * leftSign + sM * 0.3, hipsH + 0.85, 0.35); tR = v(-0.15 * leftSign + sM * 0.3, hipsH + 0.8, 0.45); // arms flung out
       } else if (ph === 'getup') {
         var g = v(sM * 0.45, hipsH - 0.6 + 0.6 * u, 0.25); tL = g.clone(); tR = g.clone().add(v(0, 0, 0.2)); // push off the grass
+      } else if (ph === 'spread') {
+        var sw = smooth(u);
+        tL = v(lerp(0.4, 0.75, sw) * leftSign, hipsH - 0.25, 0.3); tR = v(-lerp(0.4, 0.75, sw) * leftSign, hipsH - 0.25, 0.3);
       } else if (ph === 'load') {
         tL = v(0.4 * leftSign + sM * 0.25, hipsH + 0.05, 0.42); tR = v(-0.4 * leftSign + sM * 0.25, hipsH + 0.05, 0.42);
       } else {
@@ -18438,6 +19178,7 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
       backupCode: 'Backup code', backupKeep: 'Keep this code. Paste it on any device to get your progress back.', copy: 'Copy', copied: 'Copied', restoreCode: 'Restore from code', restore: 'Restore', restoreConfirm: 'This replaces all saves on this device. Restore?', restoreBad: 'This code is not valid.', cloudOn: 'Saved to your account \u2601\ufe0f', cloudOff: 'Not signed in: use the backup code', cloudChecking: 'Checking your account save\u2026',
       playerGroup: 'Player', playerGroupSub: 'Shop, edit player, achievements', createPlayer: 'Create your player',
       playGroup: 'Play', playGroupSub: 'Walk the field, competition, training', multiGroup: 'Multiplayer', multiGroupSub: 'Local match, online cup, seasons', competition: 'Competition', trainingGroup: 'Training', noEvent: 'No season event right now', needProfile: 'Create your player first',
+      shootout: 'American penalties', shootoutSub: 'Run with the ball, 8 seconds to score',
       localMatch: 'Local multiplayer', localMatchSub: 'Pass the phone, 5 shots each',
       trainGo: 'Train', freePractice: 'Free practice', freePracticeSub: 'Pick any keeper, no coins',
       cont: 'Continue', slots: 'Save slots', slotsSub: 'Three saves, pick one', slot: function (n) { return 'Slot ' + n; }, empty: 'Empty',
@@ -18506,6 +19247,7 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
       backupCode: '\u0643\u0648\u062f \u0627\u0644\u0646\u0633\u062e\u0629 \u0627\u0644\u0627\u062d\u062a\u064a\u0627\u0637\u064a\u0629', backupKeep: '\u0627\u062d\u062a\u0641\u0638 \u0628\u0647\u0627\u0644\u0643\u0648\u062f. \u0627\u0644\u0635\u0642\u0647 \u0641\u064a \u0623\u064a \u062c\u0647\u0627\u0632 \u0648\u062a\u0631\u062c\u0639 \u0644\u0643 \u0643\u0644 \u062a\u0642\u062f\u0645\u0643.', copy: '\u0646\u0633\u062e', copied: '\u062a\u0645 \u0627\u0644\u0646\u0633\u062e', restoreCode: '\u0627\u0633\u062a\u0631\u062c\u0627\u0639 \u0645\u0646 \u0643\u0648\u062f', restore: '\u0627\u0633\u062a\u0631\u062c\u0627\u0639', restoreConfirm: '\u0647\u0630\u0627 \u0628\u064a\u0633\u062a\u0628\u062f\u0644 \u0643\u0644 \u0627\u0644\u062d\u0641\u0638 \u0641\u064a \u0647\u0627\u0644\u062c\u0647\u0627\u0632. \u062a\u0628\u064a \u062a\u0633\u062a\u0631\u062c\u0639\u061f', restoreBad: '\u0627\u0644\u0643\u0648\u062f \u063a\u064a\u0631 \u0635\u062d\u064a\u062d.', cloudOn: '\u0645\u062d\u0641\u0648\u0638 \u0641\u064a \u062d\u0633\u0627\u0628\u0643 \u2601\ufe0f', cloudOff: '\u0645\u0648 \u0645\u0633\u062c\u0644 \u062f\u062e\u0648\u0644: \u0627\u0633\u062a\u062e\u062f\u0645 \u0643\u0648\u062f \u0627\u0644\u0646\u0633\u062e\u0629 \u0627\u0644\u0627\u062d\u062a\u064a\u0627\u0637\u064a\u0629', cloudChecking: '\u0646\u062a\u0623\u0643\u062f \u0645\u0646 \u0627\u0644\u062d\u0641\u0638 \u0641\u064a \u062d\u0633\u0627\u0628\u0643\u2026',
       playerGroup: '\u062e\u0635\u0627\u0626\u0635 \u0627\u0644\u0644\u0627\u0639\u0628', playerGroupSub: '\u0627\u0644\u0645\u062a\u062c\u0631\u060c \u062a\u0639\u062f\u064a\u0644 \u0627\u0644\u0644\u0627\u0639\u0628\u060c \u0627\u0644\u0625\u0646\u062c\u0627\u0632\u0627\u062a', createPlayer: '\u0633\u0648\u0651 \u0644\u0627\u0639\u0628\u0643',
       playGroup: '\u0627\u0644\u0644\u0639\u0628', playGroupSub: '\u062a\u0645\u0634\u0651\u0649 \u0628\u0627\u0644\u0645\u0644\u0639\u0628\u060c \u0627\u0644\u0645\u0646\u0627\u0641\u0633\u0629\u060c \u0627\u0644\u062a\u0645\u0631\u064a\u0646', multiGroup: '\u0645\u062a\u0639\u062f\u062f \u0627\u0644\u0644\u0627\u0639\u0628\u064a\u0646', multiGroupSub: '\u0644\u0627\u0639\u0628\u064a\u0646 \u0645\u062d\u0644\u064a\u064a\u0646\u060c \u0627\u0644\u0643\u0623\u0633 \u0623\u0648\u0646\u0644\u0627\u064a\u0646\u060c \u0627\u0644\u0645\u0648\u0627\u0633\u0645', competition: '\u0627\u0644\u0645\u0646\u0627\u0641\u0633\u0629', trainingGroup: '\u0627\u0644\u062a\u0645\u0631\u064a\u0646', noEvent: '\u0645\u0627 \u0641\u064a \u0645\u0648\u0633\u0645 \u062d\u0627\u0644\u064a\u0627\u064b', needProfile: '\u0633\u0648\u0651 \u0644\u0627\u0639\u0628\u0643 \u0623\u0648\u0644',
+      shootout: '\u0631\u0643\u0644\u0627\u062a \u0627\u0644\u062a\u0631\u062c\u064a\u062d \u0627\u0644\u0623\u0645\u0631\u064a\u0643\u064a\u0629', shootoutSub: '\u0627\u0631\u0643\u0636 \u0628\u0627\u0644\u0643\u0631\u0629 \u0648\u0633\u062c\u0651\u0644 \u062e\u0644\u0627\u0644 8 \u062b\u0648\u0627\u0646\u064d',
       localMatch: '\u0644\u0627\u0639\u0628\u064a\u0646 \u0645\u062d\u0644\u064a\u064a\u0646', localMatchSub: '\u0645\u0631\u0651\u0631 \u0627\u0644\u062c\u0648\u0627\u0644\u060c 5 \u062a\u0633\u062f\u064a\u062f\u0627\u062a \u0644\u0643\u0644 \u0644\u0627\u0639\u0628',
       trainGo: '\u062a\u0645\u0631\u0651\u0646', freePractice: '\u062a\u0645\u0631\u064a\u0646 \u062d\u0631', freePracticeSub: '\u0627\u062e\u062a\u0627\u0631 \u0623\u064a \u062d\u0627\u0631\u0633\u060c \u0628\u062f\u0648\u0646 \u0631\u0635\u064a\u062f',
       cont: '\u0643\u0645\u0651\u0644', slots: '\u062e\u0627\u0646\u0627\u062a \u0627\u0644\u062d\u0641\u0638', slotsSub: '\u062b\u0644\u0627\u062b \u062d\u0641\u0638\u0627\u062a\u060c \u0627\u062e\u062a\u0631 \u0648\u062d\u062f\u0629', slot: function (n) { return '\u0627\u0644\u062e\u0627\u0646\u0629 ' + n; }, empty: '\u0641\u0627\u0636\u064a\u0629',
@@ -19332,6 +20074,7 @@ window.GFBallPadImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgC
           el('button', { class: 'gfs-btn' + (campaignInProgress() || (onHub && named) ? ' gfs-sec' : ''), 'data-act': 'story', onclick: startStory }, [campaignInProgress() ? t().newStory : t().story, el('small', { text: t().storySub })]),
           el('div', { class: 'gfs-sub', text: t().trainingGroup }),
           el('button', { class: 'gfs-btn gfs-sec', 'data-act': 'practice', onclick: startPractice }, [t().practice, el('small', { text: t().practiceSub })]),
+          typeof opts.onShootout === 'function' ? el('button', { class: 'gfs-btn gfs-sec', 'data-act': 'shootout', onclick: function () { ++S.gen; S.mode = 'shootout'; S.fromHub = false; stopSpeech(); clear(); opts.onShootout(); } }, [t().shootout, el('small', { text: t().shootoutSub })]) : null,
           back()
         ];
         if (sub === 'player') return [
@@ -22932,13 +23675,13 @@ window.GFStudioVideo='data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZj
   var SHOTS = 5, MAX_SD = 6;
   var TXT = {
     en: { title: 'Local multiplayer', sub: 'Pass the phone. Everyone takes the same 5 free kicks.', players: 'Players', name: 'Player',
-      keeper: 'Keeper', easy: 'Easy', normal: 'Normal', hard: 'Hard', start: 'Start', back: 'Back',
+      type: 'Match type', typeFree: 'Free kicks', typeSo: 'American penalties (8 s)', keeper: 'Keeper', easy: 'Easy', normal: 'Normal', hard: 'Hard', start: 'Start', back: 'Back',
       pass: function (n) { return 'Pass the phone to ' + n; }, ready: "I'm ready", shotOf: function (i, n) { return 'shot ' + i + ' of ' + n; },
       turnOf: function (n) { return n + "'s turn"; }, score: 'Scores', pts: 'pts', player: 'Player', goalsH: 'Goals', goals: 'goals',
       sd: 'Sudden death! One shot each until someone is ahead.', sdShot: 'sudden death', winner: function (n) { return n + ' wins!'; },
       draw: 'It is a draw!', again: 'Play again', newPlayers: 'New players', menu: 'Main menu', quit: 'Quit match', needName: 'Every player must type a name.', needSchool: 'Every player must choose the school he represents.', nameBad: 'Every player needs a different name.' },
     ar: { title: 'لاعبين محليين', sub: 'مرّروا الجوال. كل لاعب يسدد نفس الـ 5 ركلات حرة.', players: 'عدد اللاعبين', name: 'لاعب',
-      keeper: 'الحارس', easy: 'سهل', normal: 'عادي', hard: 'صعب', start: 'ابدأ', back: 'رجوع',
+      type: 'نوع المباراة', typeFree: 'ركلات حرة', typeSo: 'ركلات ترجيح أمريكية (8 ث)', keeper: 'الحارس', easy: 'سهل', normal: 'عادي', hard: 'صعب', start: 'ابدأ', back: 'رجوع',
       pass: function (n) { return 'مرّر الجوال إلى ' + n; }, ready: 'أنا جاهز', shotOf: function (i, n) { return 'التسديدة ' + i + ' من ' + n; },
       turnOf: function (n) { return 'دور ' + n; }, score: 'النتائج', pts: 'نقطة', player: 'اللاعب', goalsH: 'أهداف', goals: 'أهداف',
       sd: 'ركلات ترجيحية! تسديدة واحدة لكل لاعب حتى يتقدم أحدكم.', sdShot: 'ترجيح', winner: function (n) { return 'الفائز: ' + n + '!'; },
@@ -22951,7 +23694,7 @@ window.GFStudioVideo='data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZj
     var t = function (k) { return (TXT[lang()] || TXT.en)[k]; };
     var root = null, M = null;
     var saved = (function () { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch (e) { return {}; } })();
-    var setup = { n: Math.min(4, Math.max(2, saved.n | 0 || 2)), names: Array.isArray(saved.names) ? saved.names.slice(0, 4) : [], schools: Array.isArray(saved.schools) ? saved.schools.slice(0, 4) : [], keeper: saved.keeper || 'normal' };
+    var setup = { n: Math.min(4, Math.max(2, saved.n | 0 || 2)), names: Array.isArray(saved.names) ? saved.names.slice(0, 4) : [], schools: Array.isArray(saved.schools) ? saved.schools.slice(0, 4) : [], keeper: saved.keeper || 'normal', type: saved.type === 'shootout' ? 'shootout' : 'free' };
 
     function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
     function btn(cls, text, fn) { var b = el('button', cls, text); b.type = 'button'; b.onclick = fn; return b; }
@@ -22990,6 +23733,10 @@ window.GFStudioVideo='data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZj
         if (window.GFSchools) { var pk = GFSchools.picker({ lang: lang(), value: setup.schools[i] || '' }); pk.i = i; pickers.push(pk); card.appendChild(pk.el); }
         box.appendChild(card);
       }
+      box.appendChild(el('h3', null, t('type')));   // Salah 2026-12-23: free kicks or American penalties
+      var tr = el('div', 'gflm-row');
+      ['free', 'shootout'].forEach(function (k) { tr.appendChild(btn('gflm-chip' + (setup.type === k ? ' on' : ''), t(k === 'free' ? 'typeFree' : 'typeSo'), function () { readNames(); setup.type = k; open(); })); });
+      box.appendChild(tr);
       box.appendChild(el('h3', null, t('keeper')));
       var kr = el('div', 'gflm-row');
       ['easy', 'normal', 'hard'].forEach(function (k) { kr.appendChild(btn('gflm-chip' + (setup.keeper === k ? ' on' : ''), t(k), function () { readNames(); setup.keeper = k; open(); })); });
@@ -23012,7 +23759,7 @@ window.GFStudioVideo='data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZj
     // ------------------------------------------------------------ match flow
     function start(names, schools) {
       var spots = []; for (var i = 0; i < SHOTS; i++) spots.push(spot());
-      M = { players: names.map(function (n, i) { return { name: n, school: (schools || [])[i] || '', shots: [], sd: [] }; }), spots: spots, keeper: setup.keeper,
+      M = { players: names.map(function (n, i) { return { name: n, school: (schools || [])[i] || '', shots: [], sd: [] }; }), spots: spots, keeper: setup.keeper, type: setup.type,
             cur: 0, sd: null, sdRound: 0 };
       passTo(0);
     }
@@ -23056,7 +23803,7 @@ window.GFStudioVideo='data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZj
       var p = M.players[M.cur], pos, hint;
       if (M.sd) { pos = M.sd.spot; hint = p.name + ' · ' + t('sdShot'); }
       else { pos = M.spots[p.shots.length]; hint = p.name + ' · ' + t('shotOf')(p.shots.length + 1, SHOTS) + ' · ' + tot(p).pts + ' ' + t('pts'); }
-      o.play({ ballPos: pos, keeperDifficulty: M.keeper, hint: hint, player: p.name });
+      o.play({ ballPos: pos, keeperDifficulty: M.keeper, hint: hint, player: p.name, type: M.type });
       drawMini();
     }
     // ------------------------------------------------------------ in-kick HUD: shooter name (top) + score table (top corner, like story's mini standings)
@@ -23260,14 +24007,23 @@ function spinFromEvent(e) {
   kick.setSpin(x, y);
 }
 let spinTapAt = 0;
+function soPadDot(e) {   // shootout: the dot goes where the finger is on the ball (Salah 2026-12-23)
+  const r = el.spinPad.getBoundingClientRect();
+  let x = -((e.clientX - r.left) / r.width * 2 - 1), y = -((e.clientY - r.top) / r.height * 2 - 1);
+  const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+  kick.setSpin(x, y);
+}
 el.spinPad.addEventListener('pointerdown', (e) => {
+  if (document.body.classList.contains('soMode')) { e.stopPropagation(); e.preventDefault(); el.spinPad.setPointerCapture(e.pointerId); soPadDot(e); kick.startCharge(); soPadHeld = e.pointerId; return; }
   e.stopPropagation(); el.spinPad.setPointerCapture(e.pointerId);
   const now = performance.now(); if (now - spinTapAt < 300) kick.setSpin(0, 0); spinTapAt = now;   // double-tap: centre
   const ks = kick.getState(); spinDrag = { x: e.clientX, y: e.clientY, side: ks.sidespin || 0, top: ks.topspin || 0 };
 });
-el.spinPad.addEventListener('pointermove', (e) => { if (e.buttons) spinFromEvent(e); });
-el.spinPad.addEventListener('pointerup', () => { spinDrag = null; });
-el.spinPad.addEventListener('pointercancel', () => { spinDrag = null; });
+let soPadHeld = null;
+const soPadUp = (e) => { if (soPadHeld !== null && e.pointerId === soPadHeld) { soPadHeld = null; kick.releaseCharge(); } };
+el.spinPad.addEventListener('pointermove', (e) => { if (soPadHeld !== null) { if (e.pointerId === soPadHeld) soPadDot(e); return; } if (e.buttons) spinFromEvent(e); });
+el.spinPad.addEventListener('pointerup', (e) => { soPadUp(e); spinDrag = null; });
+el.spinPad.addEventListener('pointercancel', (e) => { soPadUp(e); spinDrag = null; });
 el.spinPad.addEventListener('dblclick', () => kick.setSpin(0, 0));
 el.focusBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); kick.startFocus(); });
 el.focusBtn.addEventListener('pointerup', () => kick.endFocus());
@@ -23450,8 +24206,9 @@ function showBanner(text, kind, sub) {
 function hideBanner() { el.banner.className = ''; }
 
 function updateHud(ks) {
-  const localOn = cfg && cfg.mode === 'local' && localMatch && localMatch.active;
-  const ht = localOn ? localMatch.hudText() : story && story.hudText ? story.hudText() : null;
+  const localOn = cfg && (cfg.mode === 'local' || (cfg.mode === 'shootout' && so && so.local)) && localMatch && localMatch.active;
+  const soOn = so && cfg && cfg.mode === 'shootout' && !so.local;
+  const ht = localOn ? localMatch.hudText() : soOn ? { left: sot('att')(Math.min(so.i + 1, so.n), so.n), right: so.goals + ' ' + sot('goals') } : story && story.hudText ? story.hudText() : null;
   el.L.textContent = ht ? (ht.left || ht[0] || '') : '';
   el.R.textContent = ht ? (ht.right || ht[1] || '') : '';
   const playing = mode === 'kick' || mode === 'flight' || mode === 'result' || mode === 'hub' || mode === 'trophy';
@@ -23461,11 +24218,14 @@ function updateHud(ks) {
   el.help.classList.toggle('on', !!el.help.textContent);
   el.helpBtn.classList.toggle('on', helpOn);
   el.helpBtn.style.display = mode === 'kick' ? '' : 'none';
-  if (touchUI) touchUI.update(null, ks, mode === 'kick');
+  const soMode = !!(so && so.phase && cfg && cfg.mode === 'shootout' && mode === 'kick');
+  document.body.classList.toggle('soMode', soMode);
+  if (touchUI) touchUI.update(null, ks, mode === 'kick' && !soMode);
   if (rhythmHud) rhythmHud.update(ks);
   hubUi();
+  soHud();
   tutUpdate(ks);
-  if (shotPicker) shotPicker.update(ks, mode === 'kick');
+  if (shotPicker) shotPicker.update(ks, mode === 'kick' && !soMode);
   el.ctrls.style.visibility = mode === 'kick' ? 'visible' : 'hidden';
   el.menuBtn.textContent = t('menu'); el.menuBtn.classList.toggle('off', mode === 'menu');
   const showPow = ks.phase === 'charging' || ks.phase === 'runup' || (ks.swipePreview && ks.swipePreview.valid);
@@ -23493,8 +24253,9 @@ function startKick(c) {
   if (GFBall.setWind) GFBall.setWind(ball, cfg.weather ? { x: cfg.weather.windX || 0, y: 0, z: cfg.weather.windZ || 0 } : null);
   trail.length = 0;
   keeper = new GFKeeper.Goalkeeper({ difficulty: cfg.keeperDifficulty || 'normal', seed: (Math.random() * 1e9) | 0 });
-  const setup = keeper.setupFreeKick({ x: bp.x, y: R, z: bp.z });
-  wall = setup.wall || { players: [] };
+  const isSo = cfg.mode === 'shootout';
+  const setup = isSo ? (keeper.setupShootout ? keeper.setupShootout({ ballPos: { x: bp.x, y: R, z: bp.z } }) : (keeper.setupFreeKick({ x: bp.x, y: R, z: bp.z }), {})) : keeper.setupFreeKick({ x: bp.x, y: R, z: bp.z });
+  wall = (!isSo && setup && setup.wall) || { players: [] };
   wall.players.forEach((p) => { p.jump = 0; });
   wall.type = cfg.wallType || wall.type || 'mannequin';   // grade 10: metal mannequins that never jump; later rounds: 'players'
   if (wall.type === 'mannequin') wall.jumps = false;
@@ -23505,7 +24266,9 @@ function startKick(c) {
   if (kick.setExtras) kick.setExtras(extras);
   if (keeper.setExtras) keeper.setExtras(extras);
   if (cfg.style && kick.setStyle) kick.setStyle(cfg.style);  // profile shooting style (player thread's STYLES)
-  kick.beginFreeKick({ x: bp.x, y: R, z: bp.z }, { x: 0, y: 1.2, z: 0 });
+  if (isSo && kick.beginShootout) kick.beginShootout({ start: { x: bp.x, z: bp.z }, goal: { x: 0, y: 1.2, z: 0 }, timeLimit: SO_TIME });
+  else kick.beginFreeKick({ x: bp.x, y: R, z: bp.z }, { x: 0, y: 1.2, z: 0 });
+  if (isSo) soBeginAttempt(); else if (so) so.phase = null;
   shot = null; simTime = 0;
   hideBanner();
   mode = 'kick';
@@ -23526,6 +24289,7 @@ function startKick(c) {
 let lastKickPhase = null;
 
 function onKick(k) {
+  if (so && cfg && cfg.mode === 'shootout') { if (so.phase !== 'run') return; so.phase = 'shot'; if (kick.setShootoutLive) kick.setShootoutLive(false); }
   GFBall.kick(ball, { velocity: k.velocity, spin: k.angularVelocity, knuckle: k.knuckle });
   if (keeper) keeper.onKick();
   if (window.GFPlayerCount) GFPlayerCount.mark();   // player count in Settings (Salah 2026-12-18)
@@ -23679,6 +24443,7 @@ function finish(result) {
     if (pendingNext === null || shot !== myShot) return;
     pendingNext = null; hideReplayBtn();
     if (window.GFGraphics && GFGraphics.setPip) { try { GFGraphics.setPip({ on: false }); } catch (e) {} }
+    if (cfg && cfg.mode === 'shootout' && so) { soNext(report); return; }
     if (cfg && cfg.mode === 'cup' && onlineCup) { onlineCup.onKick(report.points); return; }
     if (cfg && cfg.mode === 'local' && localMatch) { localMatch.onKick(report); return; }
     if (cfg && cfg.tutorial) { showBanner(tt('finish'), 'goal'); setTimeout(() => { hideBanner(); tutGuidedEnd(); }, 1600); return; }
@@ -23770,6 +24535,7 @@ function tick(realDt) {
     if (ph !== lastKickPhase) { if (ph === 'runup') GFCommentary.onRunup(); lastKickPhase = ph; }
   }
   if (mode === 'hub') hubTick(realDt);
+  if (mode === 'kick' && so && cfg && cfg.mode === 'shootout' && soTick(dt)) return;
   if (mode === 'flight') stepFlight(dt);
   else if (mode === 'result') { GFBall.step(ball, dt, goalCols.concat(wallColliders())); if (keeper) keeper.update(dt, { pos: ball.pos, vel: ball.vel }); }
   else if (mode === 'kick' && keeper) keeper.update(dt, { pos: ball.pos, vel: ball.vel });
@@ -23939,6 +24705,15 @@ function frame(now) {
     cupBoard: cupBoardText(),
     venueName: venueName(),
   };
+  if (so && so.phase && cfg && cfg.mode === 'shootout' && mode === 'kick') {   // American penalties: chase camera behind the dribbler
+    const dr = ks.dribble;
+    const kx = dr ? dr.x : state.kicker.x, kz = dr ? dr.z : state.kicker.z;
+    so.cam = so.cam || { x: kx, z: kz + 6 };
+    so.cam.x += (kx - so.cam.x) * 0.12; so.cam.z += (kz + 6 - so.cam.z) * 0.12;
+    state.camera = { x: so.cam.x * 0.85, y: 2.9, z: so.cam.z, lookX: kx * 0.6, lookY: 1, lookZ: Math.max(-1, kz - 10), fov: 58 };
+    if (dr) Object.assign(state.kicker, { x: dr.x, z: dr.z, facing: dr.facing, speed: dr.speed, phase: ks.phase === 'dribble-ready' || ks.phase === 'dribble-done' ? 'idle' : ks.phase, gait: ks.gait, touch: ks.touch, aimFacing: ks.aimFacing, plantDist: ks.plantDist, t01: ks.t01 });   // player thread: gait/touch keep touches on real footsteps
+    state.aim = so.phase === 'run' ? state.aim : null;
+  }
   if (inHub) state.kicker = { x: hub.x, z: hub.z, facing: hub.facing, phase: 'walk', speed: hub.speed, foot: state.kicker.foot, gear: state.kicker.gear, appearance: state.kicker.appearance, bootColour: state.kicker.bootColour, ball: state.kicker.ball };
   if (mode === 'trophy' && trophy) {   // 1st-place celebration (Salah 2026-12-16): kicker lifts the trophy at the centre of the pitch
     const tt = (performance.now() - trophy.at) / 1000;
@@ -23949,6 +24724,121 @@ function frame(now) {
   try { GFGraphics.render(state); } catch (e) { if (!frame.err) { console.error(e && e.stack || e); frame.err = 1; } }
   updateHud(ks);
   requestAnimationFrame(frame);
+}
+
+
+// ------------------------------------------------------------------ American penalties / shootout (Salah 2026-12-23, CONTRACT.md)
+// Start 32 m out with the ball, dribble, shoot within 8 s. 5 attempts solo; in a local match one attempt per turn.
+const SO_TIME = 8, SO_ATTEMPTS = 5, SO_START = { x: 0, z: 32 };
+const SO_TXT = {
+  en: { ready: 'Ready…', go: 'GO!', time: 'Time!', smother: 'Keeper wins the ball!', out: 'Ball out!', att: (i, n) => `Attempt ${i} of ${n}`, goals: 'goals',
+        done: (g, n) => `${g} of ${n} goals`, best: 'Best', newBest: 'New best!', hint: 'Run with the ball and score within 8 seconds' },
+  ar: { ready: 'استعد…', go: 'انطلق!', time: 'انتهى الوقت!', smother: 'الحارس أخذ الكرة!', out: 'الكرة خرجت!', att: (i, n) => `المحاولة ${i} من ${n}`, goals: 'أهداف',
+        done: (g, n) => `${g} من ${n} أهداف`, best: 'الأفضل', newBest: 'رقم قياسي جديد!', hint: 'اركض بالكرة وسجّل خلال 8 ثوانٍ' },
+};
+const sot = (k) => (SO_TXT[lang] || SO_TXT.en)[k];
+let so = null;
+const soEl = document.createElement('div'); soEl.id = 'soTimer'; document.body.appendChild(soEl);
+const soPad = document.createElement('div'); soPad.id = 'soPad';
+soPad.innerHTML = '<div id="soStick"><div id="soKnob"></div></div><button id="soSprint" type="button"></button>';
+document.body.appendChild(soPad);
+const soStick = soPad.querySelector('#soStick'), soKnob = soPad.querySelector('#soKnob'), soSprint = soPad.querySelector('#soSprint');
+let soStickId = null;
+const soStickMove = (e) => {
+  const r = soStick.getBoundingClientRect(), Rr = r.width / 2;
+  let x = (e.clientX - r.left - Rr) / (Rr * 0.7), y = (e.clientY - r.top - Rr) / (Rr * 0.7);
+  const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+  soKnob.style.transform = `translate(${x * Rr * 0.7}px,${y * Rr * 0.7}px)`;
+  if (kick.setMove) kick.setMove(x, -y);   // up = towards the goal
+};
+const soStickEnd = (e) => { if (e && e.pointerId !== soStickId) return; soStickId = null; soKnob.style.transform = ''; if (kick.setMove) kick.setMove(0, 0); };
+soStick.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); soStickId = e.pointerId; try { soStick.setPointerCapture(e.pointerId); } catch (er) {} soStickMove(e); });
+soStick.addEventListener('pointermove', (e) => { if (e.pointerId === soStickId) { e.preventDefault(); soStickMove(e); } });
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => soStick.addEventListener(ev, soStickEnd));
+const soSprintSet = (on) => (e) => { e.preventDefault(); e.stopPropagation(); soSprint.classList.toggle('on', on); if (kick.setSprint) kick.setSprint(on); };
+soSprint.addEventListener('pointerdown', (e) => { try { soSprint.setPointerCapture(e.pointerId); } catch (er) {} soSprintSet(true)(e); });
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => soSprint.addEventListener(ev, soSprintSet(false)));
+soSprint.addEventListener('contextmenu', (e) => e.preventDefault());
+function soNew(o) { return { local: !!o.local, n: o.attempts || SO_ATTEMPTS, i: 0, goals: 0, points: 0, phase: null, t: 0, left: SO_TIME, keeper: o.keeper || 'normal' }; }
+function startShootout(o) {
+  try { GFGraphics.setHub({ on: false }); } catch (e) {}
+  so = soNew(o);
+  soAttempt();
+}
+function soAttempt() {
+  startKick({ ballPos: { x: SO_START.x, y: R, z: SO_START.z }, keeperDifficulty: so.keeper, mode: 'shootout', round: 'school', gear: [], extras: {}, style: 'classic',
+              hint: sot('att')(so.i + 1, so.n) + ' · ' + sot('hint') });
+}
+function soBeginAttempt() {
+  if (!so) so = soNew({});
+  so.phase = 'ready'; so.t = 1.2; so.left = SO_TIME; so.cam = null; so.ended = false;
+  if (kick.setShootoutLive) kick.setShootoutLive(false);
+  showBanner(sot('ready'), null);
+}
+function soOut(p) { return Math.abs(p.x) > 34 || p.z > 45 || (p.z < 0 && Math.abs(p.x) > GOAL_HW); }
+// returns true when it handled the frame (ball owned by the dribble or frozen)
+function soTick(dt) {
+  if (!so || !so.phase) return false;
+  if (so.phase === 'ready') {
+    so.t -= dt;
+    if (so.t <= 0) { so.phase = 'run'; hideBanner(); flashHint(sot('go')); if (kick.setShootoutLive) kick.setShootoutLive(true); }
+    return true;
+  }
+  if (so.phase === 'end') {   // keeper thread: after a smother the ball sits in his gloves
+    if (keeper) try { keeper.update(dt, { pos: ball.pos, vel: { x: 0, y: 0, z: 0 } }); } catch (e) {}
+    if (so.hold && keeper) { const h = window.GFGraphics && GFGraphics.keeperHold && GFGraphics.keeperHold(); const pose = keeper.getPose(); ball.pos = h || { x: pose.x, y: Math.max(R, (pose.y || 1) + 0.1), z: (pose.z || 0.8) + 0.35 }; ball.vel = { x: 0, y: 0, z: 0 }; }
+    return true;
+  }
+  if (so.phase !== 'run') return false;
+  so.left = Math.max(0, so.left - dt);
+  const dr = kick.getState().dribble;
+  let vel = { x: 0, y: 0, z: 0 };
+  if (dr && dr.ball) {
+    vel = dr.ballVel || vel;
+    GFBall.reset(ball, { x: dr.ball.x, y: Math.max(R, dr.ball.y || R), z: dr.ball.z });
+    ball.vel.x = vel.x || 0; ball.vel.y = vel.y || 0; ball.vel.z = vel.z || 0;
+  }
+  if (keeper) {
+    const ev = keeper.update(dt, { pos: ball.pos, vel: ball.vel, carrier: dr ? { x: dr.x, z: dr.z, speed: dr.speed, facing: dr.facing } : null, timeLeft: so.left }) || [];
+    if ((Array.isArray(ev) ? ev : []).some((e) => e && e.type === 'smother')) { soEnd('smother'); return true; }
+  }
+  if (soOut(ball.pos)) { soEnd('out'); return true; }
+  if (so.left <= 0) { soEnd('time'); return true; }
+  return true;
+}
+function soEnd(why) {
+  if (!so || so.ended) return;
+  so.ended = true; so.phase = 'end'; so.hold = why === 'smother';
+  if (kick.setShootoutLive) kick.setShootoutLive(false);
+  showBanner(sot(why), why === 'smother' ? 'save' : 'miss');
+  if (window.GFCommentary) try { GFCommentary.onResult({ result: why === 'smother' ? 'saved' : 'miss', points: 0 }); } catch (e) {}
+  setTimeout(() => { if (so && so.phase === 'end') soNext({ result: why === 'smother' ? 'saved' : 'miss', points: 0, shootout: why }); }, 1600);
+}
+function soNext(report) {
+  if (!so) return;
+  so.phase = null; hideBanner();
+  if (so.local) { if (localMatch) localMatch.onKick(report); return; }
+  so.i++; if (report.result === 'goal') { so.goals++; so.points += report.points || 0; }
+  if (so.i < so.n) { soAttempt(); return; }
+  // summary
+  let best = 0; try { best = +localStorage.getItem('gfso.best') || 0; } catch (e) {}
+  const nb = so.goals > best || (so.goals === best && so.points > (+localStorage.getItem('gfso.bestPts') || 0));
+  if (nb) try { localStorage.setItem('gfso.best', String(so.goals)); localStorage.setItem('gfso.bestPts', String(so.points)); } catch (e) {}
+  showBanner(sot('done')(so.goals, so.n) + (nb ? ' · ' + sot('newBest') : ''), so.goals ? 'goal' : 'miss', so.points + ' ' + (lang === 'ar' ? 'نقطة' : 'pts') + ' · ' + sot('best') + ': ' + Math.max(best, so.goals));
+  const fin = so; so = null;
+  setTimeout(() => {
+    hideBanner(); if (window.GFCommentary) try { GFCommentary.stop(); } catch (e) {}
+    mode = 'menu'; overlay.classList.add('on');
+    if (story && story.showMenu) story.showMenu(); else startShootout({});
+  }, 3200);
+  return fin;
+}
+function soHud() {
+  const on = !!(so && so.phase && cfg && cfg.mode === 'shootout' && (mode === 'kick'));
+  soEl.className = on ? 'on' + (so.left < 3 ? ' low' : '') : '';
+  soPad.className = on && isTouch ? 'on' : '';
+  soSprint.textContent = lang === 'ar' ? 'جري سريع' : 'Sprint';
+  if (on) soEl.textContent = so.left.toFixed(1);
 }
 
 // ------------------------------------------------------------------ trophy celebration (story opts.onTrophy, graphics state.trophy + camera 'trophy', player phase 'trophy')
@@ -24009,7 +24899,8 @@ function syncCup() {
 // local pass-and-play (local-match.js, Salah 2026-12-15): same 5 spots for all, no gear/extras, then results
 const localMatch = window.GFLocalMatch ? GFLocalMatch.create({
   lang: () => lang,
-  play: (c) => startKick({ ballPos: { x: c.ballPos.x, y: R, z: c.ballPos.z }, keeperDifficulty: c.keeperDifficulty, wallType: 'mannequin',
+  play: (c) => c.type === 'shootout' ? (so = soNew({ local: true, attempts: 1 }), startKick({ ballPos: { x: SO_START.x, y: R, z: SO_START.z }, keeperDifficulty: c.keeperDifficulty, mode: 'shootout', round: 'school', gear: [], extras: {}, style: 'classic', hint: c.hint, localPlayer: c.player }))
+    : startKick({ ballPos: { x: c.ballPos.x, y: R, z: c.ballPos.z }, keeperDifficulty: c.keeperDifficulty, wallType: 'mannequin',
                            mode: 'local', round: 'school', gear: [], extras: {}, style: 'classic', hint: c.hint, localPlayer: c.player }),
   trophy: (o) => showTrophy(Object.assign({}, o, { onDone: () => { mode = 'menu'; overlay.classList.add('on'); if (o.onDone) o.onDone(); } })),
   onClose: () => { if (window.GFCommentary) try { GFCommentary.stop(); } catch (e) {} mode = 'menu'; overlay.classList.add('on'); if (story && story.showMenu) story.showMenu(); else startKick(randomPractice()); },
@@ -24024,6 +24915,7 @@ const api = {
   onTutorial: (o) => tutGuidedStart(o),
   onOnlineCup: (o) => openOnlineCup(o),
   onLocalMatch: () => openLocalMatch(),
+  onShootout: () => startShootout({}),
   onTrophy: (o) => showTrophy(o),
   onLang: (l) => { lang = l; try { localStorage.setItem('gf_lang', l); } catch (e) {} },
   sfx,
@@ -24037,7 +24929,7 @@ if (window.GFStory && GFStory.create) {
   startKick(randomPractice());
 }
 if (window.GFSettings) { try { GFSettings.attachKick(kick); if (story) GFSettings.attachStory(story); } catch (e) { console.error(e); } }
-window.GF = { advance: (sec) => { for (let i = 0; i < sec * 60; i++) tick(1 / 60); }, kick, get ball() { return ball; }, get keeper() { return keeper; }, startKick, get mode() { return mode; }, hub: () => enterHub(), tutorial: (o) => tutGuidedStart(o), cup: () => openOnlineCup(), local: () => openLocalMatch(), trophy: (o) => showTrophy(o), get localMatch() { return localMatch; }, get onlineCup() { return onlineCup; }, get hubState() { return hub; }, get story() { return story; } };
+window.GF = { advance: (sec) => { for (let i = 0; i < sec * 60; i++) tick(1 / 60); }, kick, get ball() { return ball; }, get keeper() { return keeper; }, startKick, get mode() { return mode; }, hub: () => enterHub(), tutorial: (o) => tutGuidedStart(o), cup: () => openOnlineCup(), local: () => openLocalMatch(), trophy: (o) => showTrophy(o), get localMatch() { return localMatch; }, shootout: (o) => startShootout(o || {}), get soState() { return so; }, get onlineCup() { return onlineCup; }, get hubState() { return hub; }, get story() { return story; } };
 requestAnimationFrame(frame);
 })();
 
