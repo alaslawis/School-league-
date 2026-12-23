@@ -31,7 +31,7 @@ body.gf-st-hide .gfs-mini,body.gf-st-hide .gflm-mini{visibility:hidden}
 #soSprint{position:fixed;right:calc(132px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));width:84px;height:84px;border-radius:50%;border:2px solid #fff9;background:#0b2a4acc;color:#fff;font:800 14px system-ui,'Noto Sans Arabic',sans-serif;touch-action:none;z-index:31}
 #soSprint.on{background:#f2c230;color:#1b1300}
 body.soMode #spinPad{width:104px!important;height:104px!important}
-body.soMode #focusBtn{display:none!important}#soTimer.low{color:#ff5a5a;border-color:#ff5a5a}
+body.soMode #focusBtn{display:none!important}#soAimLbl{display:none}body.soAimBtn #soAimLbl{display:flex;position:absolute;inset:0;border-radius:50%;align-items:center;justify-content:center;background:radial-gradient(circle at 40% 35%,#ff6b5a,#c0392b 70%);color:#fff;font:800 15px system-ui,sans-serif;pointer-events:none;box-shadow:0 0 0 3px rgba(255,255,255,.7) inset}#soCancel{display:none}body.soDot #soCancel{display:block;position:fixed;right:calc(124px + env(safe-area-inset-right,0px));bottom:calc(140px + env(safe-area-inset-bottom,0px));width:40px;height:40px;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(0,0,0,.45);color:#fff;font:700 22px system-ui;z-index:30;touch-action:none}#soTimer.low{color:#ff5a5a;border-color:#ff5a5a}
 /* human keeper panel (keeper-controls.js): start below the top HUD row so Menu, score and standings stay tappable */.gf-kc{top:calc(64px + env(safe-area-inset-top,0px))!important;height:calc(50% - 64px - env(safe-area-inset-top,0px))!important}
 #menuBtn{pointer-events:auto;font:inherit;font-size:14px;color:#fff;background:#0008;border:1px solid #fff6;border-radius:10px;padding:6px 12px;min-height:36px;cursor:pointer}
 #menuBtn:hover{background:#000b}
@@ -1441,6 +1441,11 @@ function createPlayerKick(opts = {}) {
     for (const c of s.keys) if (SO_KEYS[c]) { kx += SO_KEYS[c][0]; ky += SO_KEYS[c][1]; }
     if (kx || ky) { so.setMove(kx, ky); soKeyMove = true; } else if (soKeyMove) { so.setMove(0, 0); soKeyMove = false; }
     if (s.keys.has('ShiftLeft') || s.keys.has('ShiftRight')) { so.setSprint(true); s.soShift = true; } else if (s.soShift) { so.setSprint(false); s.soShift = false; }
+    // keys during the shot: aim step Q/E (or the aim keys' curl bindings) move the marker; dot step Q/E/R/F move the dot
+    const d0 = so.getState();
+    const qx = (held('curlRight') ? 1 : 0) - (held('curlLeft') ? 1 : 0), qy = (held('topspin') ? 1 : 0) - (held('backspin') ? 1 : 0);
+    if (d0.aimStage === 'aim' && qx) so.shotAimNudge(qx * 5 * dt);
+    else if (d0.aimStage === 'dot' && (qx || qy)) setSpin(s.side + qx * dt / 0.6, s.top + qy * dt / 0.6);
     const before = soTouches;
     // not live (before the whistle, time up, smother, or after the shot): no input, but the body keeps moving
     // (the strike and follow-through play out, a stopped dribbler slows down instead of freezing)
@@ -1675,6 +1680,8 @@ function createPlayerKick(opts = {}) {
       position: { x: k.x, y: 0, z: k.z }, facing: k.facing, aimFacing: k.aimFacing, plantDist: k.plantDist || 0,
       speed: k.speed, gait: k.gait, touch: k.touch,   // kicker model: pass speed, gait and touch through in state.kicker
       power: d.power, charging: d.charging, sweetSpot: d.sweetSpot, overPowered: d.power > d.sweetSpot,
+      // two-step shot: 'none' -> 'aim' (direction marker at aimTarget on the goal line) -> 'dot' (ball picture: curl + height, hold = power)
+      aimStage: d.aimStage, aimX: d.aimX, aimTarget: d.aimTarget,
       sidespin: s.side, topspin: s.top, surface: 'inside',
       strikeProgress: k.phase === 'strike' ? k.t01 : 0,
       focusOn: false, focusLeft: 0, focusPerKick: 0, gear: s.mods, lastKick: s.lastKick, rhythm: null,
@@ -1724,6 +1731,7 @@ function createPlayerKick(opts = {}) {
       if (SO_KEYS[c] || c === 'ShiftLeft' || c === 'ShiftRight') e.preventDefault();
       if (is('shoot', c) || c === 'Space') { startCharge(); e.preventDefault(); }
       if (is('clearSpin', c)) setSpin(0, 0);
+      if (is('cancel', c)) so.shotAimCancel();
       return;
     }
     if (is('rhythm', c) && (s.phase === 'runup' || s.phase === 'strike')) { rhythmTap(); e.preventDefault(); }
@@ -1839,6 +1847,8 @@ function createPlayerKick(opts = {}) {
   return {
     beginFreeKick, setGear, update, getState, attachInput,
     beginShootout, setShootoutLive, endShootout, setMove, setSprint,
+    shotAimStart: () => so && soLive && so.shotAimStart(), shotAimSet: x => so && soLive && so.shotAimSet(x), shotAimNudge: dx => so && soLive && so.shotAimNudge(dx),
+    shotAimConfirm: () => so && soLive && so.shotAimConfirm(), shotAimCancel: () => so && so.shotAimCancel(),
     get inShootout() { return !!so; },
     addAim, setSpin, setSurface, startCharge, releaseCharge, cancel, kickWithValues, startFocus, endFocus,
     evaluateSwipe,
@@ -1911,7 +1921,7 @@ globalThis.GFPlayerKick = { createPlayerKick, GEAR, SURFACES, DEFAULTS, STYLES, 
     basePitchDeg: 5, powerPitchDeg: 4, overhitLiftDeg: 9, chipLiftDeg: 9, topDriveDeg: 7,
     maxSide: 55, maxTop: 38, maxSideTotal: 100, spinSpeedPenalty: 0.12,
     baseErrorDeg: 1.0, runErrorDeg: 1.4, offBodyErrorDeg: 1.5, overhitErrorDeg: 6, maxAimYaw: 45, maxTurnToShot: 100,   // accuracy falls off past maxAimYaw from his facing at the press
-    ballRadius: 0.11, walkStride: 1.36, naturalSpin: 13,
+    ballRadius: 0.11, walkStride: 1.36, naturalSpin: 13, aimHeight: 0.9,
     // measured on the kicker model (2026-12-23): the swinging foot is furthest forward at gait 0.90 (right) / 0.40 (left),
     // toes ~0.43 m ahead of his root when walking, ~0.25 m when jogging/running -> ball centre a ball's width beyond
     touchPhaseR: 0.90, touchPhaseL: 0.40, touchWin: 0.11,
@@ -1951,7 +1961,7 @@ globalThis.GFPlayerKick = { createPlayerKick, GEAR, SURFACES, DEFAULTS, STYLES, 
       ball: { x: b0.x, y: T.ballRadius, z: b0.z, vx: 0, vz: 0 }, roll: 0,
       gait: 0, touch: null, touches: 0, lastTouchFoot: null,
       move: { x: 0, y: 0 }, keys: {}, sprint: false, sprintKey: false, padSprint: false,
-      charging: false, charge: 0, power: 0, side: 0, top: 0,
+      charging: false, charge: 0, power: 0, side: 0, top: 0, aimStage: 'none', aimX: 0, kbAim: false,
       shot: null, lastKick: null, aimYaw: 0,
     };
     function setPhase(p) { if (s.phase !== p) { s.phase = p; s.phaseT = 0; onPhase(p); } }
@@ -1961,11 +1971,35 @@ globalThis.GFPlayerKick = { createPlayerKick, GEAR, SURFACES, DEFAULTS, STYLES, 
     function setSprint(on) { s.sprint = !!on; }
     function setSpin(side, top) { s.side = clamp(+side || 0, -1, 1); s.top = clamp(+top || 0, -1, 1); }
     function setFoot(f) { foot = f === 'left' ? 'left' : 'right'; }
-    function startCharge() { if (s.phase === 'dribble' || s.phase === 'ready') { s.charging = true; s.charge = 0; } }
+    // Two-step shot (Salah 2026-12-23, replacing the dot-picks-the-side idea):
+    //   1) AIM: set the direction (a marker on the goal line, aimX in metres from the goal centre; may go wide)
+    //   2) DOT: the ball picture appears; the dot sets curl and height exactly like the free kick; hold = power, release = shot
+    // He keeps running (and the clock keeps going) through both steps; cancel or re-aim at any time before the release.
+    const AIM_MAX = 3.66 + 2.5;
+    function shotAimStart() {
+      if (s.phase !== 'dribble') return;
+      if (s.aimStage === 'none') {
+        // marker starts where his run is heading (on the goal line), so a quick tap-release shoots where he runs
+        const f = fwdOf(s.facing), t = f.z < -0.05 ? (goal.z - s.p.z) / f.z : 0;
+        s.aimX = clamp(f.z < -0.05 ? s.p.x + f.x * t - goal.x : 0, -3.2, 3.2);
+      }
+      s.aimStage = 'aim'; s.charging = false;
+    }
+    function shotAimSet(x) { if (s.aimStage === 'aim') s.aimX = clamp(+x || 0, -AIM_MAX, AIM_MAX); }       // metres from the goal centre
+    function shotAimNudge(dx) { if (s.aimStage === 'aim') s.aimX = clamp(s.aimX + (+dx || 0), -AIM_MAX, AIM_MAX); }
+    function shotAimConfirm() { if (s.aimStage === 'aim') { s.aimStage = 'dot'; s.side = 0; s.top = 0; } }
+    function shotAimCancel() { if (s.phase === 'dribble') { s.aimStage = 'none'; s.charging = false; } }
+    function startCharge() {
+      if (s.phase !== 'dribble') return;
+      if (s.aimStage === 'dot') { s.charging = true; s.charge = 0; }
+      else { shotAimStart(); s.kbAim = true; }               // one-button use (keys/pad): press = aim, release = confirm
+    }
     function releaseCharge() {
+      if (s.kbAim && s.aimStage === 'aim') { s.kbAim = false; shotAimConfirm(); return; }
+      s.kbAim = false;
       if (!s.charging) return;
       s.charging = false; s.power = clamp(s.charge, 0.05, 1);
-      if (s.phase === 'dribble') beginShot();
+      if (s.phase === 'dribble' && s.aimStage === 'dot') beginShot();
     }
     function wish() {   // stick + keys -> wanted ground direction and amount (0..1)
       let x = s.move.x, y = s.move.y;
@@ -1983,11 +2017,10 @@ globalThis.GFPlayerKick = { createPlayerKick, GEAR, SURFACES, DEFAULTS, STYLES, 
     // low along the grass, bottom = high under the bar, like the free kick's chip). His position matters: the further
     // the target is from the way his body faces, and the faster he runs, the less accurate (and he cannot shoot
     // back over his shoulder: the aim is limited to maxAimYaw either side of his facing).
-    function shotTarget() {
-      const gx = goal.x + clamp(s.side, -1, 1) * 3.35;
-      const u = (1 - clamp(s.top, -1, 1)) / 2;                 // 0 = top of the ball (low shot) .. 1 = bottom (high)
-      return { x: gx, y: lerp(0.15, 2.25, u), z: goal.z };
-    }
+    // the aim marker gives the direction; the dot's height gives how high it arrives (eased like the free kick: centre =
+    // mid height, low dot = rising under the bar, high dot = driven low, very top = along the grass)
+    function dotH() { const t = clamp(s.top, -1, 1); return 0.5 * t + 0.5 * t * Math.abs(t); }
+    function shotTarget() { const h = dotH(); return { x: goal.x + s.aimX, y: h < 0 ? lerp(T.aimHeight, 2.2, -h) : lerp(T.aimHeight, 0.15, h), z: goal.z }; }
     function want0(from, tg) { return yawOf(tg.x - from.x, tg.z - from.z); }
     function aimFor(from) {
       const tg = shotTarget();
@@ -2000,6 +2033,7 @@ globalThis.GFPlayerKick = { createPlayerKick, GEAR, SURFACES, DEFAULTS, STYLES, 
     }
     function beginShot() {
       s.shot = { runT: 0, speedAt: s.speed, faceAt: s.facing };
+      s.aimStage = 'none';
       s.aimYaw = aimFor(s.ball);
       setPhase('shooting');
     }
@@ -2025,16 +2059,19 @@ globalThis.GFPlayerKick = { createPlayerKick, GEAR, SURFACES, DEFAULTS, STYLES, 
       const d = Math.max(3, Math.hypot(tg.x - from.x, tg.z - from.z));
       const g = 9.81 * 1.12;
       let pitch = Math.atan((tg.y - from.y) / d + g * d / (2 * speed * speed)) / DEG;
-      if (s.top > 0.8) pitch = Math.min(pitch, 1.5);         // the very top of the ball: skims along the grass
-      pitch = clamp(pitch + over * T.overhitLiftDeg, 0.5, 40);
+      pitch = clamp(pitch, 0.5, 40);
       // accuracy: running speed, an overhit, and aiming away from the way his body faces
       const runF = clamp((s.shot ? s.shot.speedAt : s.speed) / T.sprintSpeed, 0, 1);
       const offBody = Math.abs(wrapPi(s.aimYaw - (s.shot ? s.shot.faceAt : s.facing))) / (T.maxAimYaw * DEG);   // 1 at 45 deg, 2.2 at 100
       const skill = clamp(0.7 + mods.accuracy, 0, 1);
       const errDeg = (T.baseErrorDeg + T.runErrorDeg * runF + T.offBodyErrorDeg * offBody * offBody + over * T.overhitErrorDeg) * lerp(1.5, 0.4, skill);
       // a side-foot placement has a little natural spin (~2 turns a second): a right foot curls it gently left
-      // (w.y > 0), a left foot right. No deliberate curl in this mode.
+      // (w.y > 0), a left foot right. The aim allows for it; the dot's curl comes on top (below).
       const w = { x: 0, y: (foot === 'left' ? -1 : 1) * T.naturalSpin, z: 0 };
+      // the dot's top/back spin goes in BEFORE the refinement, so the height he picked is the height it arrives at
+      // (dip or float allowed for); the dot's curl is added after it, so curl really bends the ball off the marker
+      const sideIn = s.side * (S.side || 1), tH = dotH(), topIn = tH * (S.top || 1);
+      { const f0 = fwdOf(s.aimYaw), wTop = topIn * T.maxTop * mods.curve; w.x += f0.z * wTop; w.z += -f0.x * wTop; }
       // a good player allows for drag and that curl: refine yaw and pitch through the ball's own predictor so the
       // intended shot really arrives at the dot's spot (then the random error is applied on top)
       let aimY = s.aimYaw, aimP = pitch * DEG;
@@ -2058,13 +2095,24 @@ globalThis.GFPlayerKick = { createPlayerKick, GEAR, SURFACES, DEFAULTS, STYLES, 
         }
         aimY = s.aimYaw + clamp(wrapPi(aimY - s.aimYaw), -0.25, 0.25);
       }
+      // the dot, exactly as in the free kick: height eased (half linear, half squared); low dot = chip (lifts),
+      // high dot = driven low (very top = along the grass); left/right = curl (same signs as the free kick)
+      const drive = Math.max(0, tH);
+      const extra = over * T.overhitLiftDeg * (1 - drive);  // the height itself is already in the target (shotTarget)
+      let pFinal = aimP / DEG + extra;
+      if (s.top > 0.8) pFinal = Math.min(pFinal, 1.2);      // the very top of the ball: skims along the grass
+      pFinal = clamp(pFinal, 0.5, 40) * DEG;
+      const curlSpeed = 1 - T.spinSpeedPenalty * Math.min(1, Math.abs(sideIn));
       const ea = rnd() * TAU, er = Math.sqrt(rnd()) * errDeg * DEG;
-      const yaw = aimY + Math.cos(ea) * er, p = aimP + Math.sin(ea) * er * 0.6;
+      const yaw = aimY + Math.cos(ea) * er, p = pFinal + Math.sin(ea) * er * 0.6;
       const f = fwdOf(yaw);
       const dir = { x: f.x * Math.cos(p), y: Math.sin(p), z: f.z * Math.cos(p) };
+      const wSide = clamp(sideIn * T.maxSide * mods.curve, -T.maxSideTotal, T.maxSideTotal);
+      w.y += -wSide;
+      const sp = speed * curlSpeed;
       return {
-        velocity: { x: dir.x * speed, y: dir.y * speed, z: dir.z * speed }, angularVelocity: w, direction: dir, speed,
-        power: s.power, sidespin: 0, topspin: 0, knuckle: false, quality, surface: 'inside', overhit: over > 0, onTheRun: true,
+        velocity: { x: dir.x * sp, y: dir.y * sp, z: dir.z * sp }, angularVelocity: w, direction: dir, speed: sp,
+        power: s.power, sidespin: sideIn, topspin: topIn, knuckle: false, quality, surface: 'inside', overhit: over > 0, onTheRun: true,
         target: tg, from,
       };
     }
@@ -2255,6 +2303,7 @@ globalThis.GFPlayerKick = { createPlayerKick, GEAR, SURFACES, DEFAULTS, STYLES, 
       } else if (s.phase === 'done') kPhase = 'idle';
       return {
         phase: s.phase, time: s.t, touches: s.touches,
+        aimStage: s.aimStage, aimX: s.aimX, aimTarget: s.phase === 'dribble' && s.aimStage !== 'none' ? { x: goal.x + s.aimX, y: T.aimHeight, z: goal.z } : null,
         charging: s.charging, power: s.charging ? s.charge : s.power, sweetSpot: Math.min(T.sweetSpot + mods.sweetSpot, 0.99), spin: { side: s.side, top: s.top },
         speed: s.speed, sprint: !!(s.sprint || s.sprintKey || s.padSprint),
         ballOwned: ballOurs,
@@ -2274,6 +2323,7 @@ globalThis.GFPlayerKick = { createPlayerKick, GEAR, SURFACES, DEFAULTS, STYLES, 
     }
     return {
       start, update, getState, setMove, setSprint, setSpin, setFoot, setGear, setExtras, startCharge, releaseCharge,
+      shotAimStart, shotAimSet, shotAimNudge, shotAimConfirm, shotAimCancel,
       attachKeys, detachKeys, pollGamepad,
       get tuning() { return T; },
       _s: s,
@@ -24061,6 +24111,140 @@ window.GFStudioVideo='data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZj
 })();
 
 </script>
+<script>/* prototype/daily.js */
+// School League: American penalties menu + daily challenge (integrator, Salah 2026-12-23).
+// window.GFDaily.create({ lang(), story(), play(o) }) -> { menu(), open(), report(result), claim() }
+//   menu(): chooser shown when the Play menu starts American penalties (vs opponent / daily / practice / online cup soon)
+//   Daily: same challenge for everyone each day (keeper personality, level and start spot from the day), 5 attempts, ONE try per
+//   account per day on the own server (gf_daily_*), ranked by points; prizes (story.dailyPrizes()) paid the next day via claim().
+(function () {
+  'use strict';
+  var TXT = {
+    en: { title: 'American penalties', vs: 'Match vs opponent', vsSub: '5 attempts each, then sudden death', daily: 'Daily challenge',
+          dailySub: 'Same challenge for everyone · ranking + coins', solo: 'Free practice', soloSub: '5 attempts, beat your best',
+          cup: 'Penalties online cup', soon: 'Coming soon', back: 'Back', play: 'Play today\'s challenge', played: 'You played today',
+          keeper: 'Today\'s keeper', need: 'Sign in on the game link to join the ranking.', board: 'Today\'s ranking', empty: 'No one has played yet. Be the first!',
+          you: 'You', pts: 'pts', goals: 'goals', prizes: 'Prizes: 1st 600 · 2nd 400 · 3rd 250 · 4-10th 120 · others 40, +30 for finishing',
+          prize: 'Daily challenge prize', place: function (p) { return 'place ' + p; }, offline: 'No connection to the server.', newDay: 'New challenge in' },
+    ar: { title: 'ركلات الترجيح الأمريكية', vs: 'مباراة ضد خصم', vsSub: '5 محاولات لكل واحد ثم الموت المفاجئ', daily: 'التحدي اليومي',
+          dailySub: 'نفس التحدي للجميع · ترتيب وجوائز عملات', solo: 'تمرين حر', soloSub: '5 محاولات، حطّم رقمك',
+          cup: 'بطولة ركلات الترجيح أونلاين', soon: 'قريباً', back: 'رجوع', play: 'العب تحدي اليوم', played: 'لعبت تحدي اليوم',
+          keeper: 'حارس اليوم', need: 'سجّل الدخول من رابط اللعبة لتدخل الترتيب.', board: 'ترتيب اليوم', empty: 'لم يلعب أحد بعد. كن الأول!',
+          you: 'أنت', pts: 'نقطة', goals: 'أهداف', prizes: 'الجوائز: الأول 600 · الثاني 400 · الثالث 250 · 4-10 120 · البقية 40، و+30 لإكمال التحدي',
+          prize: 'جائزة التحدي اليومي', place: function (p) { return 'المركز ' + p; }, offline: 'لا يوجد اتصال بالسيرفر.', newDay: 'تحدٍّ جديد بعد' }
+  };
+  var LVL = { easy: { en: 'easy', ar: 'سهل' }, normal: { en: 'normal', ar: 'عادي' }, hard: { en: 'hard', ar: 'صعب' } };
+  function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } }
+  function fnv(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function localDay() { return new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10); }   // day starts 00:00 UTC+3, like the server
+  function srv() { return window.GFServer && GFServer.active; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  var CSS = '.gfd{position:fixed;inset:0;z-index:60;background:rgba(6,14,28,.92);color:#fff;font-family:system-ui,sans-serif;overflow:auto;display:flex;justify-content:center}' +
+    '.gfd-box{width:min(440px,94vw);padding:calc(18px + env(safe-area-inset-top,0px)) 0 28px}.gfd h2{margin:6px 0 14px;font-size:22px;text-align:center}' +
+    '.gfd-btn{display:block;width:100%;margin:0 0 10px;padding:14px 16px;border-radius:14px;border:1px solid rgba(255,255,255,.18);background:#14325a;color:#fff;font-size:17px;font-weight:700;text-align:start}' +
+    '.gfd-btn small{display:block;font-size:12.5px;font-weight:500;opacity:.75;margin-top:3px}.gfd-btn[disabled]{opacity:.5}.gfd-go{background:#1f9d55;text-align:center}' +
+    '.gfd-x{background:transparent;text-align:center;font-weight:600}.gfd-card{background:rgba(255,255,255,.07);border-radius:14px;padding:12px 14px;margin:0 0 12px;font-size:14.5px;line-height:1.5}' +
+    '.gfd-row{display:flex;gap:8px;padding:6px 4px;border-bottom:1px solid rgba(255,255,255,.08);font-size:14.5px}.gfd-row b{width:28px}.gfd-row span{flex:1}.gfd-me{background:rgba(255,200,61,.18);border-radius:8px}' +
+    '.gfd-note{font-size:12.5px;opacity:.75;margin:8px 2px}';
+
+  function create(o) {
+    var lang = typeof o.lang === 'function' ? o.lang : function () { return 'en'; };
+    var t = function (k) { return (TXT[lang()] || TXT.en)[k]; };
+    var story = typeof o.story === 'function' ? o.story : function () { return null; };
+    var root = null, day = null;
+    if (!document.getElementById('gfd-css')) { var st = document.createElement('style'); st.id = 'gfd-css'; st.textContent = CSS; document.head.appendChild(st); }
+
+    function screen() {
+      close(); root = document.createElement('div'); root.className = 'gfd'; root.dir = lang() === 'ar' ? 'rtl' : 'ltr';
+      var box = document.createElement('div'); box.className = 'gfd-box'; root.appendChild(box); document.body.appendChild(root); return box;
+    }
+    function close() { if (root && root.parentNode) root.parentNode.removeChild(root); root = null; }
+    function btn(box, cls, html, fn, dis) { var b = document.createElement('button'); b.type = 'button'; b.className = 'gfd-btn ' + (cls || ''); b.innerHTML = html; b.disabled = !!dis; b.onclick = fn; box.appendChild(b); return b; }
+    function back() { close(); if (o.back) o.back(); }
+
+    // the same challenge for everyone on one day
+    function challenge(d) {
+      var h = fnv('gfdaily|' + d), P = (window.GFKeeper && GFKeeper.SO_PERSONALITIES) || [];
+      var lv = ['normal', 'hard', 'normal', 'easy', 'hard'][h % 5];
+      var p = P.length ? P[(h >>> 4) % P.length] : null;
+      return { day: d, keeper: lv, personality: p ? p.id : null, pName: p ? p.name : null, pBeat: p ? p.beat : null, startX: ((h >>> 8) % 13) - 6 };
+    }
+    async function today() {
+      if (srv()) { try { var d = await GFServer.rpc('gf_daily_today', {}, 8000); if (d) return String(d); } catch (e) {} }
+      return localDay();
+    }
+
+    function menu() {
+      var box = screen(), so = false;
+      box.innerHTML = '<h2>⚽ ' + esc(t('title')) + '</h2>';
+      btn(box, '', esc(t('vs')) + '<small>' + esc(t('vsSub')) + '</small>', function () { close(); o.play({}); });
+      btn(box, '', '📅 ' + esc(t('daily')) + '<small>' + esc(t('dailySub')) + '</small>', function () { open(); });
+      btn(box, '', esc(t('solo')) + '<small>' + esc(t('soloSub')) + '</small>', function () { close(); o.play({ solo: true }); });
+      btn(box, '', '🏆 ' + esc(t('cup')) + '<small>' + esc(t('soon')) + '</small>', null, true);   // Salah 2026-12-23: kept as "Coming soon"
+      btn(box, 'gfd-x', esc(t('back')), back);
+      claim();
+    }
+
+    async function open() {
+      var box = screen(); box.innerHTML = '<h2>📅 ' + esc(t('daily')) + '</h2><div class="gfd-card">…</div>';
+      day = await today(); if (!root) return;
+      var c = challenge(day), L = lang(), mine = null, board = [], err = null;
+      if (srv()) {
+        try { mine = await GFServer.rpc('gf_daily_mine', { p_token: GFServer.token, p_day: day }); } catch (e) { err = e; }
+        try { board = await GFServer.rpc('gf_daily_board', { p_day: day, p_token: GFServer.token }) || []; } catch (e) { err = e; }
+      }
+      if (!root) return;
+      box.innerHTML = '<h2>📅 ' + esc(t('daily')) + '</h2>';
+      var card = document.createElement('div'); card.className = 'gfd-card';
+      card.innerHTML = '<b>' + esc(t('keeper')) + ':</b> ' + esc(c.pName ? (c.pName[L] || c.pName.en) : '') + ' · ' + esc(LVL[c.keeper][L] || c.keeper) +
+        (c.pBeat ? '<br>💡 ' + esc(c.pBeat[L] || c.pBeat.en) : '') + '<div class="gfd-note">' + esc(t('prizes')) + '</div>';
+      box.appendChild(card);
+      if (!srv()) box.appendChild(Object.assign(document.createElement('p'), { className: 'gfd-note', textContent: t('need') }));
+      else if (err) box.appendChild(Object.assign(document.createElement('p'), { className: 'gfd-note', textContent: t('offline') }));
+      var can = srv() && !mine && !err;
+      btn(box, 'gfd-go', esc(mine ? t('played') + ' · ' + mine.goals + ' ' + t('goals') + ' · ' + mine.score + ' ' + t('pts') : t('play')), function () {
+        close(); ls('gfdaily.last', day);
+        o.play({ daily: { day: day }, keeper: c.keeper, personality: c.personality, startX: c.startX, attempts: 5, onDone: function () { open(); } });
+      }, !can);
+      if (srv()) {
+        var bh = document.createElement('h3'); bh.textContent = t('board'); bh.style.margin = '14px 4px 6px'; box.appendChild(bh);
+        if (!board.length) box.appendChild(Object.assign(document.createElement('p'), { className: 'gfd-note', textContent: t('empty') }));
+        board.forEach(function (r, i) {
+          var d = document.createElement('div'); d.className = 'gfd-row' + (r.me ? ' gfd-me' : '');
+          d.innerHTML = '<b>' + (i + 1) + '</b><span>' + esc(r.name) + (r.me ? ' (' + esc(t('you')) + ')' : '') + '</span><span style="flex:0 0 auto">' + r.goals + ' ⚽ · ' + r.score + ' ' + esc(t('pts')) + '</span>';
+          box.appendChild(d);
+        });
+      }
+      btn(box, 'gfd-x', esc(t('back')), menu);
+    }
+
+    // called by main.js soFinish for a daily run
+    function report(result) {
+      if (!srv() || !day) return;
+      var r = result || {}, y = r.you || {};
+      GFServer.rpc('gf_daily_submit', { p_token: GFServer.token, p_day: day, p_goals: y.goals | 0, p_score: y.points | 0 }).catch(function (e) { console.warn('daily submit', e && e.code); });
+    }
+
+    // pay yesterday's (or older) prize once: place from the server, coins from story.dailyPrizes()
+    async function claim() {
+      var last = ls('gfdaily.last'); if (!last || !srv()) return;
+      var d = await today(); if (last >= d) return;
+      var res = null; try { res = await GFServer.rpc('gf_daily_claim', { p_token: GFServer.token, p_day: last }); } catch (e) { return; }
+      ls('gfdaily.last', null);
+      if (!res || !res.place) return;
+      var P = null, s = story(); try { P = s && s.dailyPrizes ? s.dailyPrizes() : null; } catch (e) {}
+      P = P || { rank: [{ from: 1, to: 1, coins: 600 }, { from: 2, to: 2, coins: 400 }, { from: 3, to: 3, coins: 250 }, { from: 4, to: 10, coins: 120 }, { from: 11, to: 1e9, coins: 40 }], completion: 30 };
+      var coins = P.completion || 0; (P.rank || []).forEach(function (x) { if (res.place >= x.from && res.place <= x.to) coins += x.coins; });
+      if (s && s.addCoins && coins) s.addCoins(coins, t('prize') + ' · ' + t('place')(res.place));
+    }
+
+    return { menu: menu, open: open, report: report, claim: claim, close: close, challenge: challenge };
+  }
+  window.GFDaily = { create: create };
+})();
+
+</script>
 <script>/* prototype/local-match.js */
 /* local-match.js (integrator) - local pass-and-play multiplayer (Salah 2026-12-15). Classic script: window.GFLocalMatch.
  *
@@ -24425,16 +24609,32 @@ function soPadDot(e) {   // shootout: the dot goes where the finger is on the ba
   kick.setSpin(x, y);
 }
 el.spinPad.addEventListener('pointerdown', (e) => {
-  if (document.body.classList.contains('soMode')) { e.stopPropagation(); e.preventDefault(); el.spinPad.setPointerCapture(e.pointerId); soPadDot(e); kick.startCharge(); soPadHeld = e.pointerId; return; }
+  if (document.body.classList.contains('soMode')) {
+    e.stopPropagation(); e.preventDefault(); try { el.spinPad.setPointerCapture(e.pointerId); } catch (er) {}
+    const st = kick.getState().aimStage;
+    if (kick.shotAimStart && st !== 'dot') {   // Salah 2026-12-23: step 1 = press + drag sideways to aim, release = confirm
+      if (st !== 'aim') kick.shotAimStart();
+      const t0 = kick.getState().aimTarget;
+      soAimDrag = { id: e.pointerId, x: e.clientX, ax: t0 ? t0.x : 0 };
+      return;
+    }
+    soPadDot(e); kick.startCharge(); soPadHeld = e.pointerId; return;   // step 2: the dot on the ball, hold = power, release = shot
+  }
   e.stopPropagation(); el.spinPad.setPointerCapture(e.pointerId);
   const now = performance.now(); if (now - spinTapAt < 300) kick.setSpin(0, 0); spinTapAt = now;   // double-tap: centre
   const ks = kick.getState(); spinDrag = { x: e.clientX, y: e.clientY, side: ks.sidespin || 0, top: ks.topspin || 0 };
 });
 let soPadHeld = null;
-const soPadUp = (e) => { if (soPadHeld !== null && e.pointerId === soPadHeld) { soPadHeld = null; kick.releaseCharge(); } };
-el.spinPad.addEventListener('pointermove', (e) => { if (soPadHeld !== null) { if (e.pointerId === soPadHeld) soPadDot(e); return; } if (e.buttons) spinFromEvent(e); });
+let soAimDrag = null;
+const soPadUp = (e) => {
+  if (soAimDrag && e.pointerId === soAimDrag.id) { soAimDrag = null; if (kick.shotAimConfirm) kick.shotAimConfirm(); return; }
+  if (soPadHeld !== null && e.pointerId === soPadHeld) { soPadHeld = null; kick.releaseCharge(); }
+};
+el.spinPad.addEventListener('pointermove', (e) => {
+  if (soAimDrag) { if (e.pointerId === soAimDrag.id && kick.shotAimSet) kick.shotAimSet(Math.max(-6.2, Math.min(6.2, soAimDrag.ax + (e.clientX - soAimDrag.x) / (innerWidth * 0.45) * 6.2))); return; }
+  if (soPadHeld !== null) { if (e.pointerId === soPadHeld) soPadDot(e); return; } if (e.buttons) spinFromEvent(e); });
 el.spinPad.addEventListener('pointerup', (e) => { soPadUp(e); spinDrag = null; });
-el.spinPad.addEventListener('pointercancel', (e) => { soPadUp(e); spinDrag = null; });
+el.spinPad.addEventListener('pointercancel', (e) => { if (soAimDrag && e.pointerId === soAimDrag.id) { soAimDrag = null; if (kick.shotAimCancel) kick.shotAimCancel(); return; } soPadUp(e); spinDrag = null; });
 el.spinPad.addEventListener('dblclick', () => kick.setSpin(0, 0));
 el.focusBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); kick.startFocus(); });
 el.focusBtn.addEventListener('pointerup', () => kick.endFocus());
@@ -24631,6 +24831,9 @@ function updateHud(ks) {
   el.helpBtn.style.display = mode === 'kick' ? '' : 'none';
   const soMode = !!(so && so.phase && cfg && cfg.mode === 'shootout' && mode === 'kick');
   document.body.classList.toggle('soMode', soMode);
+  const soStage = soMode ? (ks.aimStage || 'none') : '';
+  document.body.classList.toggle('soAimBtn', soMode && soStage !== 'dot');
+  document.body.classList.toggle('soDot', soMode && soStage === 'dot');
   if (touchUI) touchUI.update(null, ks, mode === 'kick' && !soMode);
   if (rhythmHud) rhythmHud.update(ks);
   hubUi();
@@ -25143,6 +25346,11 @@ function frame(now) {
     state.camera = { x: so.cam.x * 0.85, y: 2.9, z: so.cam.z, lookX: kx * 0.6, lookY: 1, lookZ: Math.max(-1, kz - 10), fov: 58 };
     if (dr) Object.assign(state.kicker, { x: dr.x, z: dr.z, facing: dr.facing, speed: dr.speed, phase: ks.phase === 'dribble-ready' || ks.phase === 'dribble-done' ? 'idle' : ks.phase, gait: ks.gait, touch: ks.touch, aimFacing: ks.aimFacing, plantDist: ks.plantDist, t01: ks.t01 });   // player thread: gait/touch keep touches on real footsteps
     state.aim = so.phase === 'run' ? state.aim : null;
+    if (so.phase === 'run' && ks.aimTarget && (ks.aimStage === 'aim' || ks.aimStage === 'dot')) {   // two-step shot: dotted arrow to the direction marker
+      const b = ball.pos, tg = ks.aimTarget, L = Math.hypot(tg.x - b.x, tg.z - b.z), n = Math.max(2, Math.min(40, Math.round(L / 0.8))), pts = [];
+      for (let i = 1; i < n; i++) pts.push({ x: b.x + (tg.x - b.x) * i / n, y: R, z: b.z + (tg.z - b.z) * i / n });
+      state.aim = { preview: pts, target: { x: tg.x, y: tg.y != null ? tg.y : 1, z: tg.z || 0 }, swipe: null };
+    }
   }
   if (inHub) state.kicker = { x: hub.x, z: hub.z, facing: hub.facing, phase: 'walk', speed: hub.speed, foot: state.kicker.foot, gear: state.kicker.gear, appearance: state.kicker.appearance, bootColour: state.kicker.bootColour, ball: state.kicker.ball };
   if (mode === 'trophy' && trophy) {   // 1st-place celebration (Salah 2026-12-16): kicker lifts the trophy at the centre of the pitch
@@ -25162,11 +25370,11 @@ function frame(now) {
 const SO_TIME = 8, SO_ATTEMPTS = 5, SO_START = { x: 0, z: 32 };
 const SO_TXT = {
   en: { ready: 'Ready…', go: 'GO!', time: 'Time!', smother: 'Keeper wins the ball!', out: 'Ball out!', att: (i, n) => `Attempt ${i} of ${n}`, goals: 'goals',
-        done: (g, n) => `${g} of ${n} goals`, best: 'Best', newBest: 'New best!', hint: 'Run with the ball and score within 8 seconds',
+        done: (g, n) => `${g} of ${n} goals`, best: 'Best', newBest: 'New best!', hint: 'Run with the ball, press and drag Shoot to aim, then place the dot and hold for power', aimLbl: '🎯 Shoot',
         sRound: 'Round the keeper', sChip: 'Over the keeper', sLast: 'Last second', vs: 'vs', scored: 'scores!', missed: 'misses!', sd: 'Sudden death',
         win: 'You win the shootout!', lose: 'You lose the shootout', oppTurn: (n) => `${n} takes his attempt…` },
   ar: { ready: 'استعد…', go: 'انطلق!', time: 'انتهى الوقت!', smother: 'الحارس أخذ الكرة!', out: 'الكرة خرجت!', att: (i, n) => `المحاولة ${i} من ${n}`, goals: 'أهداف',
-        done: (g, n) => `${g} من ${n} أهداف`, best: 'الأفضل', newBest: 'رقم قياسي جديد!', hint: 'اركض بالكرة وسجّل خلال 8 ثوانٍ',
+        done: (g, n) => `${g} من ${n} أهداف`, best: 'الأفضل', newBest: 'رقم قياسي جديد!', hint: 'حرّك اللاعب، اضغط واسحب زر التسديد لتحدد الاتجاه، بعدها حط النقطة على الكرة واضغط مطولًا للقوة', aimLbl: '🎯 تسديد',
         sRound: 'تجاوز الحارس', sChip: 'فوق الحارس', sLast: 'آخر ثانية', vs: 'ضد', scored: 'سجّل!', missed: 'أضاع!', sd: 'الموت المفاجئ',
         win: 'فزت بركلات الترجيح!', lose: 'خسرت ركلات الترجيح', oppTurn: (n) => `${n} يسدد محاولته…` },
 };
@@ -25175,6 +25383,9 @@ let so = null;
 const soEl = document.createElement('div'); soEl.id = 'soTimer'; document.body.appendChild(soEl);
 const soPad = document.createElement('div'); soPad.id = 'soPad';
 soPad.innerHTML = '<div id="soStick"><div id="soKnob"></div></div><button id="soSprint" type="button"></button>';
+const soAimLbl = document.createElement('span'); soAimLbl.id = 'soAimLbl'; el.spinPad.appendChild(soAimLbl);
+const soCancel = document.createElement('button'); soCancel.id = 'soCancel'; soCancel.type = 'button'; soCancel.textContent = '×'; document.body.appendChild(soCancel);
+soCancel.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); soPadHeld = null; soAimDrag = null; if (kick.shotAimCancel) kick.shotAimCancel(); });
 document.body.appendChild(soPad);
 const soStick = soPad.querySelector('#soStick'), soKnob = soPad.querySelector('#soKnob'), soSprint = soPad.querySelector('#soSprint');
 let soStickId = null;
@@ -25195,7 +25406,7 @@ soSprint.addEventListener('pointerdown', (e) => { try { soSprint.setPointerCaptu
 soSprint.addEventListener('contextmenu', (e) => e.preventDefault());
 function soNew(o) { return { local: !!o.local, n: o.attempts || SO_ATTEMPTS, i: 0, goals: 0, points: 0, phase: null, t: 0, left: SO_TIME, keeper: o.keeper || 'normal',
   personality: soPers(o.personality), opp: o.opponent ? { name: soName(o.opponent.name), skill: o.opponent.skill != null ? o.opponent.skill : 0.5, goals: 0, shots: [] } : null,
-  shots: [], sd: 0, onDone: o.onDone || null, daily: o.daily || null, cup: o.cup || null,
+  startX: +o.startX || 0, shots: [], sd: 0, onDone: o.onDone || null, daily: o.daily || null, cup: o.cup || null,
   story: o.story ? { round: o.round, appearance: o.hero && o.hero.appearance, weather: o.weather || null, venueName: o.venueName || null } : null }; }
 // keeper personalities (keeper thread): 'rash' | 'calm' | 'ground'; story says 'rusher' for 'rash'; vs-opponent matches get a random one
 function soPers(p) { if (p === 'rusher') p = 'rash'; if (p) return p;
@@ -25217,7 +25428,7 @@ function startShootout(o) {
 }
 function soAttempt() {
   const st = so.story || {};
-  startKick({ ballPos: { x: SO_START.x, y: R, z: SO_START.z }, keeperDifficulty: so.keeper, personality: so.personality, mode: 'shootout', round: st.round || (so.opp ? 'governorate' : 'school'), gear: [], extras: {}, style: 'classic',
+  startKick({ ballPos: { x: SO_START.x + (so.startX || 0), y: R, z: SO_START.z }, keeperDifficulty: so.keeper, personality: so.personality, mode: 'shootout', round: st.round || (so.opp ? 'governorate' : 'school'), gear: [], extras: {}, style: 'classic',
               appearance: st.appearance || undefined, weather: st.weather || undefined, venueName: st.venueName || undefined,
               hint: (so.sd ? sot('sd') : sot('att')(so.i + 1, so.n)) + (so.opp ? ' · ' + soOppText() : ' · ' + sot('hint')) });
 }
@@ -25304,7 +25515,7 @@ function soFinish() {
   if (nb) try { localStorage.setItem('gfso.best', String(fin.goals)); localStorage.setItem('gfso.bestPts', String(fin.points)); } catch (e) {}
   const head = fin.opp ? (result.won ? sot('win') : sot('lose')) + ` · ${fin.goals} - ${fin.opp.goals}` : sot('done')(fin.goals, fin.n) + (nb ? ' · ' + sot('newBest') : '');
   showBanner(head, (fin.opp ? result.won : fin.goals) ? 'goal' : 'miss', fin.points + ' ' + (lang === 'ar' ? 'نقطة' : 'pts') + (fin.opp ? '' : ' · ' + sot('best') + ': ' + Math.max(best, fin.goals)));
-  if (fin.daily && window.GFDaily) try { GFDaily.report(result); } catch (e) {}
+  if (fin.daily && daily) try { daily.report(result); } catch (e) {}
   setTimeout(() => {
     hideBanner(); if (window.GFCommentary) try { GFCommentary.stop(); } catch (e) {}
     if (fin.onDone) { try { fin.onDone(result); } catch (e) { console.error(e); } return; }
@@ -25317,6 +25528,7 @@ function soFinish() {
 function soHud() {
   const on = !!(so && so.phase && cfg && cfg.mode === 'shootout' && (mode === 'kick'));
   soEl.className = on ? 'on' + (so.left < 3 ? ' low' : '') : '';
+  if (soAimLbl.textContent !== sot('aimLbl')) soAimLbl.textContent = sot('aimLbl');
   if (keeperCtl) keeperCtl.show(!!(cfg && cfg.humanKeeper && (mode === 'kick' || mode === 'flight' || mode === 'result') && !overlay.classList.contains('on')));
   soPad.className = on && isTouch ? 'on' : '';
   soSprint.textContent = lang === 'ar' ? 'جري سريع' : 'Sprint';
@@ -25379,6 +25591,8 @@ function syncCup() {
   apply(); onlineCup.init().then(apply);
 }
 // local pass-and-play (local-match.js, Salah 2026-12-15): same 5 spots for all, no gear/extras, then results
+const daily = window.GFDaily ? GFDaily.create({ lang: () => lang, story: () => story, play: (o) => startShootout(o),
+  back: () => { mode = 'menu'; overlay.classList.add('on'); if (story && story.showMenu) story.showMenu(); } }) : null;   // Salah 2026-12-23: daily challenge
 const localMatch = window.GFLocalMatch ? GFLocalMatch.create({
   lang: () => lang,
   play: (c) => c.type === 'shootout' ? (so = soNew({ local: true, attempts: 1 }), startKick({ ballPos: { x: SO_START.x, y: R, z: SO_START.z }, keeperDifficulty: c.keeperDifficulty, mode: 'shootout', round: 'school', gear: [], extras: {}, style: 'classic', hint: c.hint + (c.humanKeeper ? ' · 🧤 ' + c.humanKeeper : ''), localPlayer: c.player, humanKeeper: c.humanKeeper || null }))
@@ -25397,7 +25611,8 @@ const api = {
   onTutorial: (o) => tutGuidedStart(o),
   onOnlineCup: (o) => openOnlineCup(o),
   onLocalMatch: () => openLocalMatch(),
-  onShootout: (o) => startShootout(o || {}),
+  // Play menu (no args): chooser vs opponent / daily / practice / online cup (soon); the story tie-break passes its own payload
+  onShootout: (o) => { if (o || !daily) return startShootout(o || {}); try { GFGraphics.setHub({ on: false }); } catch (e) {} daily.menu(); },
   onTrophy: (o) => showTrophy(o),
   onLang: (l) => { lang = l; try { localStorage.setItem('gf_lang', l); } catch (e) {} },
   sfx,
@@ -25405,13 +25620,14 @@ const api = {
 if (window.GFStory && GFStory.create) {
   overlay.classList.add('on');
   story = GFStory.create(api);
+if (daily) setTimeout(() => { try { daily.claim(); } catch (e) {} }, 6000);   // pay yesterday's daily prize
   syncCup();
   mode = 'menu';
 } else {
   startKick(randomPractice());
 }
 if (window.GFSettings) { try { GFSettings.attachKick(kick); if (story) GFSettings.attachStory(story); } catch (e) { console.error(e); } }
-window.GF = { advance: (sec) => { for (let i = 0; i < sec * 60; i++) tick(1 / 60); }, kick, get ball() { return ball; }, get keeper() { return keeper; }, startKick, get mode() { return mode; }, hub: () => enterHub(), tutorial: (o) => tutGuidedStart(o), cup: () => openOnlineCup(), local: () => openLocalMatch(), trophy: (o) => showTrophy(o), get localMatch() { return localMatch; }, shootout: (o) => startShootout(o || {}), get soState() { return so; }, get onlineCup() { return onlineCup; }, get hubState() { return hub; }, get story() { return story; } };
+window.GF = { advance: (sec) => { for (let i = 0; i < sec * 60; i++) tick(1 / 60); }, kick, get ball() { return ball; }, get keeper() { return keeper; }, startKick, get mode() { return mode; }, hub: () => enterHub(), tutorial: (o) => tutGuidedStart(o), cup: () => openOnlineCup(), local: () => openLocalMatch(), trophy: (o) => showTrophy(o), get localMatch() { return localMatch; }, shootout: (o) => startShootout(o || {}), soMenu: () => api.onShootout(), get daily() { return daily; }, get soState() { return so; }, get onlineCup() { return onlineCup; }, get hubState() { return hub; }, get story() { return story; } };
 requestAnimationFrame(frame);
 })();
 
