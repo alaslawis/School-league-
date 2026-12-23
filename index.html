@@ -10067,6 +10067,86 @@ THREE.GLTFLoader = GLTFLoader;
     var procUpdate = update;
     update = function (p, dt) { procUpdate(p, dt); mocapLayer(p, dt || 0); };
 
+    // ---- Caught ball: hugged to the chest with both gloves on it (Salah 2026-12-23), then, once he is standing,
+    // dropped in front of his foot and side-footed back toward the kicker (for show only).
+    // The ball's place is defined in the chest bone's frame, so it moves with the body in every pose (dives, landing,
+    // lying, getting up) and never sinks into him; the gloves are put on the ball, not the other way round.
+    var HB = { on: false, k: 0, t: 0, from: null, pass: null, roll: null, ball: new V(), lastPh: null };
+    var chestInv0 = B.chest ? B.chest.matrixWorld.clone().invert() : null;
+    function chestLocal(x, y, z) { var c = rest.chest.pos; return v(c.x + x, c.y + y, c.z + z).applyMatrix4(chestInv0); }
+    var HB_A = B.chest ? { c: chestLocal(0, -0.12, 0.27), l: chestLocal(0.11 * leftSign, -0.12, 0.27), u: chestLocal(0, -0.01, 0.27), f: chestLocal(0, -0.12, 0.38) } : null;
+    function chestW(pt) { return pt.clone().applyMatrix4(B.chest.matrixWorld); }
+    function rootAxisBend(k, ang) {                      // lean a bone forward by ang (radians) on top of its current pose
+      var b = B[k]; if (!b) return; var q = rootSpaceQuat(b, new Q());
+      tq.setFromAxisAngle(v(1, 0, 0), ang); setRootQ(k, tq.multiply(q));
+    }
+    function holdLayer(p, dt) {
+      if (!p || !HB_A) return;
+      var a = p.anim || {}, ph = a.phase, st = p.state || '';
+      var fresh = st === 'positioning' || st === 'set' || st === 'reading' || st === 'saving' || st === 'so-track' || st === 'so-rush' || st === 'so-dive' || st === 'so-block';
+      var trapping = ph === 'trap' || (ph === 'kneel' && a.saveType === 'trap' && (a.t || 0) < 0.5);
+      var caughtNow = a.result === 'caught' && !trapping && (ph === 'land' || ph === 'hold' || ph === 'ground' || ph === 'getup' || ph === 'kneel' || ph === 'catch' || ph === 'jump');
+      if (fresh) { HB.on = false; HB.pass = null; HB.roll = null; return; }
+      if (caughtNow && !HB.on && !HB.pass && !HB.roll) {
+        HB.on = true; HB.k = 0; HB.t = 0;
+        var hl = B.handL.getWorldPosition(v()), hr = B.handR.getWorldPosition(v());   // the ball starts where the gloves met it
+        HB.from = hl.add(hr).multiplyScalar(0.5).applyMatrix4(B.chest.matrixWorld.clone().invert());
+      }
+      if (!HB.on && !HB.pass) return;
+      HB.t += dt; HB.k = Math.min(1, HB.k + dt / 0.3);
+      var cW = chestW(HB_A.c), lW = chestW(HB_A.l).sub(cW), uW = chestW(HB_A.u).sub(cW), fW = chestW(HB_A.f).sub(cW);
+      var ball = chestW(HB.from).lerp(cW, smooth(HB.k));
+      var w = 1;
+      // standing again with the ball: start the drop-and-pass
+      var upright = (ph === 'hold' || ph === 'idle' || ph === 'catch') && (p.y == null || p.y > 0.9) && Math.abs(p.lean || 0) < 0.3;
+      if (HB.on && !HB.pass && upright && HB.t > (ph === 'idle' ? 0.1 : 0.5)) {
+        var fR = B.footR.getWorldPosition(v()), fwd = v(Math.sin(p.facing || 0), 0, Math.cos(p.facing || 0));
+        HB.pass = { t: 0, spot: v(fR.x, 0.11, fR.z).addScaledVector(fwd, 0.32).add(v(0.06 * -leftSign, 0, 0)), fwd: fwd, start: ball.clone() };
+      }
+      var legT = null;
+      if (HB.pass) {
+        var P = HB.pass; P.t += dt;
+        var low = P.spot.clone().add(v(0, 0.42, 0));      // lowered in both hands, just above his foot
+        if (P.t < 0.28) { var k1 = smooth(P.t / 0.28); ball = P.start.clone().lerp(low, k1); rootAxisBend('spineMid', 0.35 * k1); rootAxisBend('chest', 0.25 * k1); }
+        else {
+          HB.on = false; heldBall = false; w = Math.max(0, 1 - (P.t - 0.28) / 0.15);   // gloves let go
+          var tf = P.t - 0.28, yb = Math.max(0.11, 0.53 - 0.5 * 9.81 * tf * tf);   // drops to the grass
+          ball = v(P.spot.x, yb, P.spot.z);
+          rootAxisBend('spineMid', 0.35 * Math.max(0, 1 - tf / 0.4)); rootAxisBend('chest', 0.25 * Math.max(0, 1 - tf / 0.4));
+          // side-foot pass: right leg swings back, then through the ball
+          var kt = P.t - 0.5;
+          if (kt > -0.05 && kt < 0.45) {
+            var back = smooth(Math.min(1, (kt + 0.05) / 0.2)), thru = smooth(clamp((kt - 0.15) / 0.15, 0, 1)), settle = smooth(clamp((kt - 0.3) / 0.15, 0, 1));
+            legT = P.spot.clone().addScaledVector(P.fwd, lerp(-0.55 * back, 0.25, thru)).add(v(0, 0.02 + 0.18 * back * (1 - thru) + 0.06 * thru, 0));
+            if (settle > 0) legT.lerp(P.spot.clone().addScaledVector(P.fwd, 0.05).setY(0.02), settle);
+          }
+          if (kt >= 0.28 && !HB.roll) HB.roll = { t: 0, p: P.spot.clone(), v: 6.5, dir: P.fwd.clone() };
+          if (kt > 0.5) HB.pass = null;
+        }
+      }
+      if (HB.roll) {                                       // rolls back toward the kicker and slows down on the grass
+        HB.roll.t += dt; HB.roll.v = Math.max(0, HB.roll.v - 3.2 * dt);
+        HB.roll.p.addScaledVector(HB.roll.dir, HB.roll.v * dt); ball = HB.roll.p.clone();
+      }
+      HB.ball.copy(ball);
+      if (legT && B.thighR) {
+        var hipR = rootPos(B.thighR, v()), tgt = toRoot(legT);
+        ik('thighR', 'shinR', thigh, shin, tgt, poleKnee.set(-0.6 * leftSign, 0, 1));
+        aim('footR', v(-0.5 * leftSign, -0.35, 0.8));      // instep turned out for a side-foot pass
+      }
+      if ((HB.on || (HB.pass && w > 0)) && w > 0) {
+        var bR = toRoot(ball), lR = lW.clone().applyQuaternion(rootQInv), uR = uW.clone().applyQuaternion(rootQInv), fR2 = fW.clone().applyQuaternion(rootQInv);
+        var tL = bR.clone().addScaledVector(lR, 1.15).addScaledVector(fR2, -0.2).addScaledVector(uR, 0.3);
+        var tR = bR.clone().addScaledVector(lR, -1.15).addScaledVector(fR2, -0.2).addScaledVector(uR, 0.3);
+        var keep = w < 1 ? ['armL', 'foreL', 'armR', 'foreR'].map(function (k) { return B[k].quaternion.clone(); }) : null;
+        var pL = v(0.7 * leftSign, -1, -0.3), pR = v(-0.7 * leftSign, -1, -0.3);
+        ik('armL', 'foreL', upperArm, foreArm, tL, pL); ik('armR', 'foreR', upperArm, foreArm, tR, pR);
+        if (keep) ['armL', 'foreL', 'armR', 'foreR'].forEach(function (k, i) { B[k].quaternion.copy(keep[i].slerp(B[k].quaternion, w)); });
+      }
+    }
+    var mcUpdate = update;
+    update = function (p, dt) { mcUpdate(p, dt); holdLayer(p, dt || 0); };
+
     // ---- "keeper video analysis" hint: a gold arrow above his head pointing to the side he tends to go
     var hint = new THREE.Group(), hintMat = new THREE.MeshBasicMaterial({ color: 0xffc83d, transparent: true, opacity: 0.9, depthTest: false });
     var shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 10), hintMat); shaft.rotation.z = Math.PI / 2; hint.add(shaft);
@@ -10100,6 +10180,7 @@ THREE.GLTFLoader = GLTFLoader;
     function ballHold() {
       if (lastA && lastA.hand && (lastA.phase === 'trap' || (lastA.phase === 'kneel' && lastA.saveType === 'trap' && (lastA.t || 0) < 0.5)))
         return { x: lastA.hand.x, y: 0.11, z: lastPz + 0.3 };    // under his sole until the gloves reach it
+      if (HB.on || HB.pass || HB.roll) return { x: HB.ball.x, y: Math.max(0.11, HB.ball.y), z: HB.ball.z };
       if (!B.handL || !B.handR) return null;
       B.handL.getWorldPosition(holdA); B.handR.getWorldPosition(holdB);
       holdW.copy(holdA).add(holdB).multiplyScalar(0.5);
@@ -25432,9 +25513,14 @@ function tick(realDt) {
   if (mode === 'hub') hubTick(realDt);
   if (mode === 'kick' && so && cfg && cfg.mode === 'shootout' && soTick(dt)) return;
   if (mode === 'flight') stepFlight(dt);
-  else if (mode === 'result') { GFBall.step(ball, dt, goalCols.concat(wallColliders())); if (keeper) keeper.update(dt, { pos: ball.pos, vel: ball.vel }); }
+  else if (mode === 'result') {
+    GFBall.step(ball, dt, goalCols.concat(wallColliders())); if (keeper) keeper.update(dt, { pos: ball.pos, vel: ball.vel });
+    // goalkeeper thread (Salah 2026-12-23): a caught ball stays hugged to his chest through landing and getting up,
+    // then he drops it and side-foots it back toward the kicker (for show). The keeper model owns its position.
+    if (keeper && shot && shot.saved === 'caught') { const h = window.GFGraphics && GFGraphics.keeperHold && GFGraphics.keeperHold(); if (h) { ball.pos = h; ball.vel = { x: 0, y: 0, z: 0 }; } }
+  }
   else if (mode === 'kick' && keeper) keeper.update(dt, { pos: ball.pos, vel: ball.vel });
-  if (mode === 'flight' || mode === 'result') { trail.push({ x: ball.pos.x, y: ball.pos.y, z: ball.pos.z }); if (trail.length > 50) trail.shift(); }
+  if ((mode === 'flight' || mode === 'result') && !(mode === 'result' && shot && shot.saved === 'caught')) { trail.push({ x: ball.pos.x, y: ball.pos.y, z: ball.pos.z }); if (trail.length > 50) trail.shift(); }
 }
 
 // Aim preview for graphics: dots up to the goal line or the first bounce; the ring sits where the ball
